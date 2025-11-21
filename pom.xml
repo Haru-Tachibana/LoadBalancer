@@ -11,7 +11,7 @@
     <packaging>pom</packaging>
 
     <name>Cloud Storage Distributed System</name>
-    <description>MVP monorepo for distributed cloud storage system</description>
+    <description>SOFT40051 Coursework</description>
 
     <properties>
         <maven.compiler.source>21</maven.compiler.source>
