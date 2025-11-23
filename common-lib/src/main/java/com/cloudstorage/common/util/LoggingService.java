@@ -14,7 +14,10 @@ import java.io.StringWriter;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-
+/**
+ * Service for storing logs in MySQL database.
+ * Provides asynchronous logging to prevent blocking operations.
+ */
 public class LoggingService {
     
     private static final String DB_URL = System.getenv().getOrDefault("MYSQL_URL", 
@@ -41,10 +44,16 @@ public class LoggingService {
         return instance;
     }
     
+    /**
+     * Enable or disable MySQL logging.
+     */
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
     }
     
+    /**
+     * Log an event to MySQL database asynchronously.
+     */
     public void logToDatabase(Logger.Level level, String loggerName, String message, 
                               String threadName, Long userId, String actionType, 
                               String resourceId, Throwable throwable) {
@@ -87,11 +96,15 @@ public class LoggingService {
                     }
                 }
             } catch (SQLException e) {
+                // Silently fail - don't break application if logging fails
                 System.err.println("Failed to log to MySQL: " + e.getMessage());
             }
         });
     }
     
+    /**
+     * Get MySQL connection.
+     */
     private Connection getConnection() throws SQLException {
         Properties props = new Properties();
         props.setProperty("user", DB_USER);
@@ -102,8 +115,11 @@ public class LoggingService {
         return DriverManager.getConnection(DB_URL, props);
     }
     
-
+    /**
+     * Shutdown logging service.
+     */
     public void shutdown() {
         executor.shutdown();
     }
 }
+

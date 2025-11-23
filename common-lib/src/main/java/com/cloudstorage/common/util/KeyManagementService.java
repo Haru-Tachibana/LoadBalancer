@@ -30,6 +30,9 @@ public class KeyManagementService {
     private static final String DB_USER = System.getenv().getOrDefault("MYSQL_USER", "clouduser");
     private static final String DB_PASSWORD = System.getenv().getOrDefault("MYSQL_PASSWORD", "cloudpass");
     
+    /**
+     * Get database connection.
+     */
     private static Connection getConnection() throws SQLException {
         java.util.Properties props = new java.util.Properties();
         props.setProperty("user", DB_USER);
@@ -40,7 +43,9 @@ public class KeyManagementService {
         return java.sql.DriverManager.getConnection(DB_URL, props);
     }
     
-
+    /**
+     * Initialize encryption keys table.
+     */
     public static void initializeTable() {
         try (Connection conn = getConnection()) {
             String sql = """
@@ -57,24 +62,35 @@ public class KeyManagementService {
         }
     }
     
-    // Generate and store a key for a file.
+    /**
+     * Generate and store a key for a file.
+     * 
+     * @param fileId File ID
+     * @return Secret key
+     */
     public static SecretKey getOrCreateFileKey(String fileId) {
         if (fileId == null || fileId.isEmpty()) {
             throw new IllegalArgumentException("File ID cannot be null");
         }
         
+        // Try to get existing key
         SecretKey key = getFileKey(fileId);
         if (key != null) {
             return key;
         }
- 
+        
+        // Generate new key
         key = AESUtil.generateKey();
         storeFileKey(fileId, key);
         return key;
     }
     
-    // Get key for a file from database.
-
+    /**
+     * Get key for a file from database.
+     * 
+     * @param fileId File ID
+     * @return Secret key, or null if not found
+     */
     public static SecretKey getFileKey(String fileId) {
         try (Connection conn = getConnection()) {
             String sql = "SELECT key_data FROM encryption_keys WHERE file_id = ?";
@@ -93,7 +109,9 @@ public class KeyManagementService {
         return null;
     }
     
-
+    /**
+     * Store a key for a file in database.
+     */
     public static void storeFileKey(String fileId, SecretKey key) {
         try (Connection conn = getConnection()) {
             String sql = """
@@ -113,6 +131,9 @@ public class KeyManagementService {
         }
     }
     
+    /**
+     * Delete key for a file.
+     */
     public static void deleteFileKey(String fileId) {
         try (Connection conn = getConnection()) {
             String sql = "DELETE FROM encryption_keys WHERE file_id = ?";
@@ -125,10 +146,16 @@ public class KeyManagementService {
         }
     }
     
+    /**
+     * Convert key to base64 string for storage.
+     */
     public static String keyToString(SecretKey key) {
         return Base64.getEncoder().encodeToString(key.getEncoded());
     }
     
+    /**
+     * Convert base64 string to key.
+     */
     public static SecretKey stringToKey(String keyString) {
         byte[] keyBytes = Base64.getDecoder().decode(keyString);
         return AESUtil.keyFromBytes(keyBytes);
