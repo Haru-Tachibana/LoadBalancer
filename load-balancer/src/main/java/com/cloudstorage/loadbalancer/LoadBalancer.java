@@ -1,7 +1,3 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package com.cloudstorage.loadbalancer;
 
 import com.cloudstorage.loadbalancer.strategy.LoadBalancingStrategy;
@@ -23,7 +19,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Load balancer service with Round Robin MVP implementation.
+ * Load balancer service
  * 
  * Load balancing strategies implemented:
  * 1. Round Robin (default) - basic round-robin distribution
@@ -46,6 +42,8 @@ public class LoadBalancer {
     private MqttClient mqttClient;
     private OkHttpClient httpClient;
     private HealthCheckService healthCheckService;
+    private volatile String containersStatus = "unknown"; // Track container readiness
+    private final Object containerStatusLock = new Object();
     
     public LoadBalancer() {
         // Initialize load balancing strategy from environment or use Round Robin
@@ -53,6 +51,10 @@ public class LoadBalancer {
         this.serverEndpoints = new ArrayList<>();
         
         switch (strategyName) {
+            case "fcfs":
+            case "firstcome":
+                this.strategy = new com.cloudstorage.loadbalancer.strategy.FCFSStrategy();
+                break;
             case "sjn":
             case "shortestjobnext":
                 this.strategy = new com.cloudstorage.loadbalancer.strategy.SJNStrategy();
@@ -122,8 +124,34 @@ public class LoadBalancer {
             options.setAutomaticReconnect(true);
             options.setCleanSession(true);
             options.setConnectionTimeout(10);
+            
+            // Set callback for receiving messages
+            mqttClient.setCallback(new org.eclipse.paho.client.mqttv3.MqttCallback() {
+                @Override
+                public void connectionLost(Throwable cause) {
+                    System.err.println("MQTT connection lost: " + cause.getMessage());
+                }
+                
+                @Override
+                public void messageArrived(String topic, MqttMessage message) throws Exception {
+                    if ("infrastructure/containers/status".equals(topic)) {
+                        handleContainerStatusMessage(new String(message.getPayload()));
+                    }
+                }
+                
+                @Override
+                public void deliveryComplete(org.eclipse.paho.client.mqttv3.IMqttDeliveryToken token) {
+                    // Not used for subscription
+                }
+            });
+            
             mqttClient.connect(options);
+            
+            // Subscribe to container status topic
+            mqttClient.subscribe("infrastructure/containers/status", 1);
+            
             System.out.println("MQTT client connected to broker: " + brokerUrl);
+            System.out.println("Subscribed to infrastructure/containers/status");
         } catch (MqttException e) {
             System.err.println("Failed to initialize MQTT client: " + e.getMessage());
             // Continue without MQTT - it's not critical for basic operation
@@ -132,18 +160,54 @@ public class LoadBalancer {
     }
     
     /**
+     * Handle container status messages from MQTT.
+     */
+    private void handleContainerStatusMessage(String payload) {
+        try {
+            System.out.println("Received container status: " + payload);
+            
+            // Parse JSON to extract status (simple string parsing)
+            if (payload.contains("\"status\":\"ready\"")) {
+                synchronized (containerStatusLock) {
+                    containersStatus = "ready";
+                    containerStatusLock.notifyAll(); // Wake up waiting threads
+                }
+                System.out.println("✓ Containers are READY!");
+            } else if (payload.contains("\"status\":\"error\"")) {
+                synchronized (containerStatusLock) {
+                    containersStatus = "error";
+                    containerStatusLock.notifyAll();
+                }
+                System.err.println("✗ Container startup ERROR");
+            } else if (payload.contains("\"status\":\"timeout\"")) {
+                synchronized (containerStatusLock) {
+                    containersStatus = "timeout";
+                    containerStatusLock.notifyAll();
+                }
+                System.err.println("✗ Container startup TIMEOUT");
+            }
+        } catch (Exception e) {
+            System.err.println("Error handling container status message: " + e.getMessage());
+        }
+    }
+    
+    /**
      * Get next server endpoint using load balancing strategy.
-     * Only returns healthy servers.
+     * Only returns healthy servers. Ensures containers are started before selection.
      * 
      * @return Server endpoint URL
      */
     public String getNextServer() {
+        // Ensure file server containers are available first
+        ensureFileServersAvailable();
+        
         // Filter to only healthy servers
         List<String> healthyServers = healthCheckService.getHealthyServers(serverEndpoints);
         
         if (healthyServers.isEmpty()) {
-            // Fallback to all servers if none are healthy
-            System.err.println("Warning: No healthy servers available, using all servers");
+            // This should not happen after ensureFileServersAvailable(),
+            // but keep as safety fallback
+            System.err.println("Warning: No healthy servers available after availability check");
             healthyServers = serverEndpoints;
         }
         
@@ -180,6 +244,65 @@ public class LoadBalancer {
             return deleteChunkFromAllServers(chunkId, res);
         });
         
+        // Scaling notification endpoint - triggers container startup
+        Spark.post("/api/scale/notify", (req, res) -> {
+            res.type("application/json");
+            try {
+                // Parse request body
+                String body = req.body();
+                if (body == null || body.isEmpty()) {
+                    res.status(400);
+                    return "{\"status\":\"error\",\"message\":\"Request body required\"}";
+                }
+                
+                // Publish MQTT message to trigger container startup
+                if (mqttClient != null && mqttClient.isConnected()) {
+                    String topic = "infrastructure/scale/request";
+                    MqttMessage message = new MqttMessage(body.getBytes());
+                    message.setQos(1);
+                    message.setRetained(false);
+                    mqttClient.publish(topic, message);
+                    System.out.println("Published scaling request to MQTT topic: " + topic);
+                    
+                    // Give host-manager a moment to process the message
+                    try {
+                        Thread.sleep(500); // 500ms wait
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                } else {
+                    System.err.println("Warning: MQTT client not connected, cannot trigger scaling");
+                }
+                
+                return "{\"status\":\"success\",\"message\":\"Scaling notification sent\"}";
+            } catch (Exception e) {
+                res.status(500);
+                return "{\"status\":\"error\",\"message\":\"" + e.getMessage() + "\"}";
+            }
+        });
+        
+        // Task completion notification endpoint
+        Spark.post("/api/task/completed", (req, res) -> {
+            res.type("application/json");
+            try {
+                String payload = req.body();
+                System.out.println("Received task completion notification: " + payload);
+                
+                // Forward task completion to host-manager via MQTT
+                if (mqttClient != null && mqttClient.isConnected()) {
+                    publishEvent("infrastructure/task/completed", payload);
+                    System.out.println("Task completion notification forwarded to host-manager via MQTT");
+                } else {
+                    System.err.println("Warning: MQTT client not connected, cannot forward task completion");
+                }
+                
+                return "{\"status\":\"success\",\"message\":\"Task completion notification sent\"}";
+            } catch (Exception e) {
+                res.status(500);
+                return "{\"status\":\"error\",\"message\":\"" + e.getMessage() + "\"}";
+            }
+        });
+        
         // Load balancing metrics endpoint
         Spark.get("/api/metrics", (req, res) -> {
             res.type("application/json");
@@ -200,6 +323,62 @@ public class LoadBalancer {
                    ",\"healthy_servers\":" + healthyServers.size() +
                    ",\"strategy\":\"" + strategy.getClass().getSimpleName() + "\"" +
                    ",\"health_status\":" + healthJson.toString() + "}";
+        });
+        
+        // Container readiness endpoint - blocks until containers are ready
+        Spark.get("/api/containers/wait-ready", (req, res) -> {
+            res.type("application/json");
+            
+            // Check if already ready (don't reset if containers are running)
+            synchronized (containerStatusLock) {
+                if ("ready".equals(containersStatus)) {
+                    return "{\"status\":\"ready\",\"message\":\"Containers are already ready\"}";
+                }
+                
+                // Only reset to "starting" if not already in a processing state
+                // This prevents resetting when containers are already running
+                if ("unknown".equals(containersStatus)) {
+                    containersStatus = "starting";
+                }
+            }
+            
+            // Wait for ready signal (max 10 seconds)
+            long maxWait = 10000;
+            long startTime = System.currentTimeMillis();
+            
+            synchronized (containerStatusLock) {
+                while (!"ready".equals(containersStatus) && 
+                       !"error".equals(containersStatus) && 
+                       !"timeout".equals(containersStatus)) {
+                    
+                    long elapsed = System.currentTimeMillis() - startTime;
+                    long remaining = maxWait - elapsed;
+                    
+                    if (remaining <= 0) {
+                        res.status(408); // Request Timeout
+                        return "{\"status\":\"timeout\",\"message\":\"Containers did not start in time\"}";
+                    }
+                    
+                    try {
+                        containerStatusLock.wait(remaining);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        res.status(500);
+                        return "{\"status\":\"error\",\"message\":\"Interrupted while waiting\"}";
+                    }
+                }
+                
+                // Return current status
+                if ("ready".equals(containersStatus)) {
+                    return "{\"status\":\"ready\",\"message\":\"Containers are healthy and ready\"}";
+                } else if ("error".equals(containersStatus)) {
+                    res.status(500);
+                    return "{\"status\":\"error\",\"message\":\"Container startup failed\"}";
+                } else {
+                    res.status(408);
+                    return "{\"status\":\"timeout\",\"message\":\"Containers did not start in time\"}";
+                }
+            }
         });
         
         System.out.println("Load Balancer started on port " + DEFAULT_PORT);
@@ -276,6 +455,7 @@ public class LoadBalancer {
     /**
      * Forward HTTP request to selected file server.
      * Integrates with advanced load balancing strategies to track work/priority.
+     * Includes container readiness check and auto-start logic.
      * 
      * @param req Spark request
      * @param res Spark response
@@ -284,6 +464,9 @@ public class LoadBalancer {
      * @return Response body
      */
     private String forwardRequest(Request req, Response res, String method, String path) {
+        // STEP 1: Ensure file servers are available before forwarding
+        ensureFileServersAvailable();
+        
         String targetServer = getNextServer();
         String targetUrl = targetServer + path;
         
@@ -313,6 +496,13 @@ public class LoadBalancer {
             agingStrategy.addRequest(targetServer, priority);
         }
         
+        // Track request for FCFS strategy
+        if (strategy instanceof com.cloudstorage.loadbalancer.strategy.FCFSStrategy) {
+            com.cloudstorage.loadbalancer.strategy.FCFSStrategy fcfsStrategy = 
+                (com.cloudstorage.loadbalancer.strategy.FCFSStrategy) strategy;
+            fcfsStrategy.addRequest(targetServer);
+        }
+        
         try {
             okhttp3.Request.Builder requestBuilder = new okhttp3.Request.Builder()
                     .url(targetUrl);
@@ -335,12 +525,16 @@ public class LoadBalancer {
                 requestBuilder.header("Content-Type", req.headers("Content-Type"));
             }
             
-            // Simulate real-world latency with artificial delay (1.0 to 5.0 seconds)
-            double delaySeconds = 1.0 + (Math.random() * 4.0); // Random delay between 1.0 and 5.0 seconds
-            try {
-                Thread.sleep((long)(delaySeconds * 1000));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+            // Optional: Simulate real-world latency with artificial delay (1.0 to 5.0 seconds)
+            // Set LB_DELAY_ENABLED=true to enable simulation (disabled by default for performance)
+            String delayConfig = System.getenv().getOrDefault("LB_DELAY_ENABLED", "false");
+            if ("true".equalsIgnoreCase(delayConfig)) {
+                double delaySeconds = 1.0 + (Math.random() * 4.0); // Random delay between 1.0 and 5.0 seconds
+                try {
+                    Thread.sleep((long)(delaySeconds * 1000));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
             }
             
             // Execute request
@@ -366,6 +560,13 @@ public class LoadBalancer {
                 agingStrategy.removeRequest(targetServer);
             }
             
+            // Remove completed request from FCFS strategy
+            if (strategy instanceof com.cloudstorage.loadbalancer.strategy.FCFSStrategy) {
+                com.cloudstorage.loadbalancer.strategy.FCFSStrategy fcfsStrategy = 
+                    (com.cloudstorage.loadbalancer.strategy.FCFSStrategy) strategy;
+                fcfsStrategy.removeRequest(targetServer);
+            }
+            
             // Publish metrics to MQTT
             publishLoadMetrics(targetServer, latency, method);
             
@@ -387,6 +588,13 @@ public class LoadBalancer {
                 com.cloudstorage.loadbalancer.strategy.SJNStrategy sjnStrategy = 
                     (com.cloudstorage.loadbalancer.strategy.SJNStrategy) strategy;
                 sjnStrategy.removePendingWork(targetServer, workSize);
+            }
+            
+            // Remove failed request from FCFS strategy
+            if (strategy instanceof com.cloudstorage.loadbalancer.strategy.FCFSStrategy) {
+                com.cloudstorage.loadbalancer.strategy.FCFSStrategy fcfsStrategy = 
+                    (com.cloudstorage.loadbalancer.strategy.FCFSStrategy) strategy;
+                fcfsStrategy.removeRequest(targetServer);
             }
             
             System.err.println("Failed to forward request to " + targetServer + ": " + e.getMessage());
@@ -436,6 +644,77 @@ public class LoadBalancer {
             return 2; // Medium priority
         } else {
             return 1; // Low priority (default)
+        }
+    }
+    
+    /**
+     * Ensure file servers are available before forwarding requests.
+     * If no healthy servers, request container startup and wait.
+     */
+    private void ensureFileServersAvailable() {
+        List<String> healthyServers = healthCheckService.getHealthyServers(serverEndpoints);
+        
+        // If we have healthy servers, proceed immediately
+        if (!healthyServers.isEmpty()) {
+            return;
+        }
+        
+        System.out.println("No healthy file servers available. Requesting container startup...");
+        
+        // Send MQTT message to start containers
+        requestContainerStartup();
+        
+        // Wait for containers to become available (with retries)
+        int maxRetries = 10;
+        int retryDelayMs = 3000; // 3 seconds between retries
+        
+        for (int attempt = 1; attempt <= maxRetries; attempt++) {
+            try {
+                Thread.sleep(retryDelayMs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException("Interrupted while waiting for containers to start", e);
+            }
+            
+            // Re-check health
+            healthyServers = healthCheckService.getHealthyServers(serverEndpoints);
+            if (!healthyServers.isEmpty()) {
+                System.out.println("File servers are now available after " + attempt + " attempts (" + (attempt * retryDelayMs / 1000) + " seconds)");
+                return;
+            }
+            
+            System.out.println("Waiting for file servers... (attempt " + attempt + "/" + maxRetries + ")");
+        }
+        
+        throw new RuntimeException("File servers failed to start after " + maxRetries + " attempts (" + (maxRetries * retryDelayMs / 1000) + " seconds). " +
+                                 "Please check container logs and ensure Docker is running.");
+    }
+    
+    /**
+     * Request container startup via MQTT.
+     */
+    private void requestContainerStartup() {
+        try {
+            if (mqttClient == null || !mqttClient.isConnected()) {
+                System.err.println("MQTT client not connected. Cannot request container startup.");
+                return;
+            }
+            
+            // Create scaling request message
+            String message = "{" +
+                "\"operationType\":\"request\"," +
+                "\"requestType\":\"start_processing\"," +
+                "\"timestamp\":" + System.currentTimeMillis() +
+                "}";
+            
+            MqttMessage mqttMessage = new MqttMessage(message.getBytes());
+            mqttMessage.setQos(1); // At least once delivery
+            
+            mqttClient.publish("infrastructure/scale/request", mqttMessage);
+            System.out.println("Published container startup request to MQTT");
+        } catch (MqttException e) {
+            System.err.println("Failed to publish container startup request: " + e.getMessage());
+            e.printStackTrace();
         }
     }
     
