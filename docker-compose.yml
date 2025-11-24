@@ -26,7 +26,7 @@ services:
       - cloud-storage-network
     restart: unless-stopped
 
-  # Aggregator Service (lazy startup - started when file upload occurs)
+
   aggregator:
     build:
       context: .
@@ -43,7 +43,7 @@ services:
       - processing
     restart: "no"  # DO NOT auto-restart - managed by host-manager
 
-  # File Server 1 (lazy startup - started when file upload occurs)
+
   file-server-1:
     build:
       context: .
@@ -66,7 +66,7 @@ services:
       - processing
     restart: "no"  # DO NOT auto-restart - managed by host-manager
 
-  # File Server 2 (lazy startup - started when file upload occurs)
+
   file-server-2:
     build:
       context: .
@@ -89,7 +89,7 @@ services:
       - processing
     restart: "no"  # DO NOT auto-restart - managed by host-manager
 
-  # File Server 3 (lazy startup - started when file upload occurs)
+
   file-server-3:
     build:
       context: .
@@ -112,7 +112,7 @@ services:
       - processing
     restart: "no"  # DO NOT auto-restart - managed by host-manager
 
-  # File Server 4 (lazy startup - started when file upload occurs)
+
   file-server-4:
     build:
       context: .
