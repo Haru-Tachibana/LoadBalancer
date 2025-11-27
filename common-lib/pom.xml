@@ -25,11 +25,11 @@
             <version>${mysql.version}</version>
         </dependency>
 
-        <!-- BCrypt for password hashing -->
+        <!-- Argon2 for password hashing (more secure than BCrypt) -->
         <dependency>
-            <groupId>org.mindrot</groupId>
-            <artifactId>jbcrypt</artifactId>
-            <version>${bcrypt.version}</version>
+            <groupId>de.mkammerer</groupId>
+            <artifactId>argon2-jvm</artifactId>
+            <version>2.11</version>
         </dependency>
 
         <!-- JSON processing (using Jackson for DTOs) -->

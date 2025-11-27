@@ -30,6 +30,7 @@
 
     <modules>
         <module>common-lib</module>
+        <module>log-aggregator</module>
         <module>load-balancer</module>
         <module>aggregator</module>
         <module>file-server</module>
