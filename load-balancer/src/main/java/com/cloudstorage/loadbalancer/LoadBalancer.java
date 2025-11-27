@@ -1,8 +1,10 @@
 package com.cloudstorage.loadbalancer;
 
+import com.cloudstorage.common.util.LogPublisher;
 import com.cloudstorage.loadbalancer.strategy.LoadBalancingStrategy;
 import com.cloudstorage.loadbalancer.strategy.RoundRobinStrategy;
 import com.cloudstorage.loadbalancer.health.HealthCheckService;
+import com.cloudstorage.loadbalancer.service.TaskQueueManager;
 import okhttp3.*;
 import org.eclipse.paho.client.mqttv3.MqttClient;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
@@ -19,7 +21,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Load balancer service
+ * Load balancer service with Round Robin MVP implementation.
  * 
  * Load balancing strategies implemented:
  * 1. Round Robin (default) - basic round-robin distribution
@@ -44,6 +46,8 @@ public class LoadBalancer {
     private HealthCheckService healthCheckService;
     private volatile String containersStatus = "unknown"; // Track container readiness
     private final Object containerStatusLock = new Object();
+    private LogPublisher logger; // Centralized logging
+    private TaskQueueManager taskQueueManager; // Track active tasks in queues
     
     public LoadBalancer() {
         // Initialize load balancing strategy from environment or use Round Robin
@@ -108,6 +112,13 @@ public class LoadBalancer {
         // Initialize health check service
         this.healthCheckService = new HealthCheckService();
         this.healthCheckService.startHealthChecking(serverEndpoints);
+        this.taskQueueManager = new TaskQueueManager();
+        
+        // Initialize centralized logging
+        String mqttBroker = System.getenv().getOrDefault("MQTT_BROKER", MQTT_BROKER);
+        this.logger = new LogPublisher("load-balancer", mqttBroker);
+        this.logger.info("Load Balancer initialized with strategy: " + strategyName, 
+            Map.of("servers", serverEndpoints.size(), "strategy", strategyName));
         
         // Initialize MQTT client for publishing metrics
         initializeMqtt();
@@ -172,7 +183,7 @@ public class LoadBalancer {
                     containersStatus = "ready";
                     containerStatusLock.notifyAll(); // Wake up waiting threads
                 }
-                System.out.println("✓ Containers are READY!");
+                System.out.println("Containers are READY!");
             } else if (payload.contains("\"status\":\"error\"")) {
                 synchronized (containerStatusLock) {
                     containersStatus = "error";
@@ -255,6 +266,23 @@ public class LoadBalancer {
                     return "{\"status\":\"error\",\"message\":\"Request body required\"}";
                 }
                 
+                // Track task in queue manager when scaling is requested
+                try {
+                    com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                    com.fasterxml.jackson.databind.JsonNode node = mapper.readTree(body);
+                    String fileId = node.has("fileId") ? node.get("fileId").asText() : null;
+                    String filename = node.has("filename") ? node.get("filename").asText() : "unknown";
+                    Long ownerId = node.has("ownerId") ? node.get("ownerId").asLong() : null;
+                    
+                    if (fileId != null) {
+                        // Add task to waiting queue (using fileId as task identifier)
+                        taskQueueManager.addTask(fileId, filename, ownerId);
+                        System.out.println("Added task to waiting queue: " + fileId + " (" + filename + ")");
+                    }
+                } catch (Exception e) {
+                    System.err.println("Warning: Could not add task to queue: " + e.getMessage());
+                }
+                
                 // Publish MQTT message to trigger container startup
                 if (mqttClient != null && mqttClient.isConnected()) {
                     String topic = "infrastructure/scale/request";
@@ -288,6 +316,24 @@ public class LoadBalancer {
                 String payload = req.body();
                 System.out.println("Received task completion notification: " + payload);
                 
+                // Parse fileId from payload and mark task as completed in queue
+                try {
+                    com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                    com.fasterxml.jackson.databind.JsonNode node = mapper.readTree(payload);
+                    String fileId = node.has("fileId") ? node.get("fileId").asText() : null;
+                    if (fileId != null) {
+                        // Complete task by fileId (searches queues and marks as completed)
+                        boolean completed = taskQueueManager.completeTaskByFileId(fileId);
+                        if (completed) {
+                            System.out.println("Marked task as completed in queue: " + fileId);
+                        } else {
+                            System.out.println("Task not found in queue or already completed: " + fileId);
+                        }
+                    }
+                } catch (Exception e) {
+                    System.err.println("Warning: Could not update task queue: " + e.getMessage());
+                }
+                
                 // Forward task completion to host-manager via MQTT
                 if (mqttClient != null && mqttClient.isConnected()) {
                     publishEvent("infrastructure/task/completed", payload);
@@ -297,6 +343,28 @@ public class LoadBalancer {
                 }
                 
                 return "{\"status\":\"success\",\"message\":\"Task completion notification sent\"}";
+            } catch (Exception e) {
+                res.status(500);
+                return "{\"status\":\"error\",\"message\":\"" + e.getMessage() + "\"}";
+            }
+        });
+        
+        // Queue status endpoint - returns queue statistics for traffic tracking
+        Spark.get("/api/queue/status", (req, res) -> {
+            res.type("application/json");
+            try {
+                Map<String, Integer> queueStats = taskQueueManager.getQueueStats();
+                boolean allQueuesEmpty = taskQueueManager.areAllQueuesEmpty();
+                
+                StringBuilder json = new StringBuilder();
+                json.append("{");
+                json.append("\"waiting\":").append(queueStats.get("waiting"));
+                json.append(",\"running\":").append(queueStats.get("running"));
+                json.append(",\"completed\":").append(queueStats.get("completed"));
+                json.append(",\"all_empty\":").append(allQueuesEmpty);
+                json.append("}");
+                
+                return json.toString();
             } catch (Exception e) {
                 res.status(500);
                 return "{\"status\":\"error\",\"message\":\"" + e.getMessage() + "\"}";

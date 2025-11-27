@@ -30,10 +30,21 @@ public class TaskQueueManager {
     /**
      * Add a new task to the waiting queue.
      * This triggers container startup if containers are not running.
+     * If a task with the same fileId already exists in WAITING or RUNNING state, returns existing task instead of creating duplicate.
      */
     public TaskQueueItem addTask(String fileId, String filename, Long ownerId) {
         lock.lock();
         try {
+            // Check if task with same fileId already exists in waiting or running queue
+            TaskQueueItem existingTask = getTaskByFileId(fileId);
+            if (existingTask != null && 
+                (existingTask.getStatus() == TaskQueueItem.TaskStatus.WAITING || 
+                 existingTask.getStatus() == TaskQueueItem.TaskStatus.RUNNING)) {
+                System.out.println("Task already exists for fileId: " + fileId + " (status: " + existingTask.getStatus() + "), reusing existing task");
+                return existingTask;
+            }
+            
+            // Create new task only if no active task exists
             TaskQueueItem task = new TaskQueueItem(fileId, filename, ownerId);
             waitingQueue.offer(task);
             taskMap.put(task.getTaskId(), task);
@@ -145,6 +156,89 @@ public class TaskQueueManager {
      */
     public TaskQueueItem getTask(String taskId) {
         return taskMap.get(taskId);
+    }
+    
+    /**
+     * Get task by fileId (searches all queues).
+     */
+    public TaskQueueItem getTaskByFileId(String fileId) {
+        lock.lock();
+        try {
+            // Search in all queues for matching fileId
+            for (TaskQueueItem task : waitingQueue) {
+                if (fileId.equals(task.getFileId())) {
+                    return task;
+                }
+            }
+            for (TaskQueueItem task : runningQueue) {
+                if (fileId.equals(task.getFileId())) {
+                    return task;
+                }
+            }
+            for (TaskQueueItem task : completedQueue) {
+                if (fileId.equals(task.getFileId())) {
+                    return task;
+                }
+            }
+            return null;
+        } finally {
+            lock.unlock();
+        }
+    }
+    
+    /**
+     * Complete task by fileId (moves from running to completed).
+     * Completes ALL tasks with the same fileId to handle duplicates.
+     */
+    public boolean completeTaskByFileId(String fileId) {
+        lock.lock();
+        try {
+            boolean completed = false;
+            
+            // Find and complete ALL tasks with this fileId (handle duplicates)
+            List<TaskQueueItem> tasksToComplete = new ArrayList<>();
+            
+            // Check waiting queue
+            for (TaskQueueItem task : waitingQueue) {
+                if (fileId.equals(task.getFileId())) {
+                    tasksToComplete.add(task);
+                }
+            }
+            
+            // Check running queue
+            for (TaskQueueItem task : runningQueue) {
+                if (fileId.equals(task.getFileId())) {
+                    tasksToComplete.add(task);
+                }
+            }
+            
+            // Complete all found tasks
+            for (TaskQueueItem task : tasksToComplete) {
+                if (task.getStatus() == TaskQueueItem.TaskStatus.RUNNING) {
+                    if (runningQueue.remove(task)) {
+                        task.setStatus(TaskQueueItem.TaskStatus.COMPLETED);
+                        completedQueue.offer(task);
+                        System.out.println("Task completed (was running): " + fileId + " (taskId: " + task.getTaskId() + ")");
+                        completed = true;
+                    }
+                } else if (task.getStatus() == TaskQueueItem.TaskStatus.WAITING) {
+                    if (waitingQueue.remove(task)) {
+                        task.setStatus(TaskQueueItem.TaskStatus.COMPLETED);
+                        completedQueue.offer(task);
+                        System.out.println("Task completed (was waiting): " + fileId + " (taskId: " + task.getTaskId() + ")");
+                        completed = true;
+                    }
+                }
+            }
+            
+            if (tasksToComplete.isEmpty()) {
+                System.out.println("No active task found for fileId: " + fileId + " (may already be completed)");
+            }
+            
+            return completed;
+        } finally {
+            lock.unlock();
+        }
     }
     
     /**
