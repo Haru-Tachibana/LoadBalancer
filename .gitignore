@@ -1,3 +1,4 @@
 /common-lib/target/
 /load-balancer/target/
 /file-server/target/
+/host-manager/target/
