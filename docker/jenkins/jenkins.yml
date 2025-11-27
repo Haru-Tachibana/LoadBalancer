@@ -1,0 +1,35 @@
+jenkins:
+  systemMessage: "Cloud Storage CI/CD Pipeline"
+  numExecutors: 2
+  scmCheckoutRetryCount: 3
+  
+  clouds:
+    - docker:
+        name: "docker"
+        serverUrl: "unix:///var/run/docker.sock"
+        containerCap: 10
+
+unclassified:
+  gitSCM:
+    globalConfigName: "Cloud Storage CI/CD"
+    globalConfigEmail: "jenkins@cloudstorage.local"
+  
+  location:
+    adminAddress: "admin@cloudstorage.local"
+    url: "http://jenkins:8080/"
+
+tool:
+  git:
+    installations:
+      - name: "Default"
+        home: "git"
+  maven:
+    installations:
+      - name: "Maven-3.9"
+        home: "/usr/share/maven"
+  jdk:
+    installations:
+      - name: "JDK-21"
+        home: "/usr/lib/jvm/java-21-openjdk-amd64"
+## YAML Template.
+---
