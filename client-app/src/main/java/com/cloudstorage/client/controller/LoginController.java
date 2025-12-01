@@ -610,10 +610,13 @@ public class LoginController {
         grid.add(new javafx.scene.control.Label("Confirm Password:"), 0, 1);
         grid.add(confirmPasswordField, 1, 1);
         
+        // COMMENTED OUT FOR LIVE DEMO - Allow any password (e.g., "1")
+        /*
         javafx.scene.control.Label passwordRulesLabel = new javafx.scene.control.Label(
             "Password must contain:\n- UPPERCASE letters\n- lowercase letters\n- Numbers\n- Length: 6-15 characters");
         passwordRulesLabel.setStyle("-fx-text-fill: #666; -fx-font-size: 11px;");
         grid.add(passwordRulesLabel, 0, 2, 2, 1);
+        */
         
         dialog.getDialogPane().setContent(grid);
         
@@ -621,15 +624,21 @@ public class LoginController {
         javafx.scene.control.Button changeButton = (javafx.scene.control.Button) dialog.getDialogPane().lookupButton(changeButtonType);
         changeButton.setDisable(true);
         
+        // COMMENTED OUT FOR LIVE DEMO - Allow any password (e.g., "1")
         // Add validation
         java.util.function.Consumer<String> validate = (text) -> {
             String newPassword = newPasswordField.getText();
             String confirmPassword = confirmPasswordField.getText();
+            // COMMENTED OUT - Allow any password
+            /*
             com.cloudstorage.client.service.AuthServiceImpl authServiceImpl = 
                 (com.cloudstorage.client.service.AuthServiceImpl) authService;
             boolean isValid = !newPassword.isEmpty() && 
                             newPassword.equals(confirmPassword) &&
                             authServiceImpl.isValidPassword(newPassword);
+            */
+            // FOR LIVE DEMO - Simple validation: just check not empty and matches
+            boolean isValid = !newPassword.isEmpty() && newPassword.equals(confirmPassword);
             changeButton.setDisable(!isValid);
         };
         
