@@ -277,10 +277,13 @@ public class AuthServiceImpl implements AuthService {
             return false;
         }
         
+        // COMMENTED OUT FOR LIVE DEMO - Allow any password (e.g., "1")
         // Password rules: Must contain UPPER CASE, LOWERCASE, NUMBERS and length between 6 to 15 chars
+        /*
         if (!isValidPassword(password)) {
             return false;
         }
+        */
         
         // Validate email format if provided
         if (email != null && !email.isEmpty() && !isValidEmail(email)) {
@@ -487,10 +490,13 @@ public class AuthServiceImpl implements AuthService {
             return false;
         }
         
+        // COMMENTED OUT FOR LIVE DEMO - Allow any password (e.g., "1")
         // Validate password
+        /*
         if (!isValidPassword(newPassword)) {
             return false;
         }
+        */
         
         try (Connection conn = databaseManager.getConnection()) {
             String passwordHash = PasswordUtil.hashPassword(newPassword);
@@ -509,7 +515,10 @@ public class AuthServiceImpl implements AuthService {
     /**
      * Validate password format.
      * Must contain UPPER CASE, LOWERCASE, NUMBERS and length between 6 to 15 chars.
+     * 
+     * COMMENTED OUT FOR LIVE DEMO - Allow any password (e.g., "1")
      */
+    /*
     public boolean isValidPassword(String password) {
         if (password == null || password.isEmpty()) {
             return false;
@@ -536,6 +545,12 @@ public class AuthServiceImpl implements AuthService {
         }
         
         return hasUpperCase && hasLowerCase && hasNumber;
+    }
+    */
+    
+    // FOR LIVE DEMO - Simple validation: just check not null/empty
+    public boolean isValidPassword(String password) {
+        return password != null && !password.isEmpty();
     }
     
     /**

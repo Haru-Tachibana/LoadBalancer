@@ -181,7 +181,7 @@ public class MainController {
         MenuItem newFile = new MenuItem("New File");
         newFile.setAccelerator(javafx.scene.input.KeyCombination.keyCombination("Ctrl+N"));
         newFile.setOnAction(e -> handleCreateFile());
-        MenuItem newFolder = new MenuItem("New Folder");
+        // REMOVED: newFolder - no handler/implementation
         MenuItem upload = new MenuItem("Upload...");
         upload.setAccelerator(javafx.scene.input.KeyCombination.keyCombination("Ctrl+U"));
         MenuItem download = new MenuItem("Download");
@@ -204,16 +204,11 @@ public class MainController {
             Platform.exit();
         });
         
-        fileMenu.getItems().addAll(newFile, newFolder, upload, download, delete, separator1, closeFile, refresh, separator2, logout, exit);
+        fileMenu.getItems().addAll(newFile, upload, download, delete, separator1, closeFile, refresh, separator2, logout, exit);
         
         // Edit Menu
         Menu editMenu = new Menu("Edit");
-        MenuItem cut = new MenuItem("Cut");
-        cut.setAccelerator(javafx.scene.input.KeyCombination.keyCombination("Ctrl+X"));
-        MenuItem copy = new MenuItem("Copy");
-        copy.setAccelerator(javafx.scene.input.KeyCombination.keyCombination("Ctrl+C"));
-        MenuItem paste = new MenuItem("Paste");
-        paste.setAccelerator(javafx.scene.input.KeyCombination.keyCombination("Ctrl+V"));
+        // REMOVED: cut, copy, paste - no handlers/implementation
         MenuItem rename = new MenuItem("Rename");
         rename.setAccelerator(javafx.scene.input.KeyCombination.keyCombination("F2"));
         rename.setOnAction(e -> handleRename());
@@ -228,27 +223,19 @@ public class MainController {
         shareFile.setAccelerator(javafx.scene.input.KeyCombination.keyCombination("Ctrl+Shift+S"));
         shareFile.setOnAction(e -> handleShareFile());
         
-        editMenu.getItems().addAll(cut, copy, paste, new SeparatorMenuItem(), rename, separatorEdit1, editFile, saveFile, shareFile);
+        editMenu.getItems().addAll(rename, separatorEdit1, editFile, saveFile, shareFile);
         
-        // View Menu
-        Menu viewMenu = new Menu("View");
-        CheckMenuItem showHidden = new CheckMenuItem("Show Hidden Files");
-        MenuItem details = new MenuItem("Details");
-        MenuItem list = new MenuItem("List");
-        MenuItem icons = new MenuItem("Icons");
-        
-        viewMenu.getItems().addAll(showHidden, new SeparatorMenuItem(), details, list, icons);
+        // View Menu - REMOVED: showHidden, details, list, icons - no handlers/implementation
+        // Menu removed entirely as it had no working items
         
         // Tools Menu
         Menu toolsMenu = new Menu("Tools");
-        MenuItem search = new MenuItem("Search...");
-        search.setAccelerator(javafx.scene.input.KeyCombination.keyCombination("Ctrl+F"));
-        MenuItem settings = new MenuItem("Settings...");
+        // REMOVED: search, settings - no handlers/implementation
         MenuItem changePassword = new MenuItem("Change Password...");
         changePassword.setOnAction(e -> handleChangePassword());
         
         // Add menu items (only once - fixed duplicate items bug)
-        toolsMenu.getItems().addAll(search, new SeparatorMenuItem(), settings, new SeparatorMenuItem(), changePassword);
+        toolsMenu.getItems().addAll(changePassword);
         
         // Admin menu (only for admin users)
         MenuItem adminPanel = new MenuItem("Admin Panel...");
@@ -264,12 +251,10 @@ public class MainController {
             toolsMenu.getItems().add(adminPanel);
         }
         
-        // Help Menu
-        Menu helpMenu = new Menu("Help");
-        MenuItem about = new MenuItem("About");
-        helpMenu.getItems().add(about);
+        // Help Menu - REMOVED: about - no handler/implementation
+        // Menu removed entirely as it had no working items
         
-        menuBar.getMenus().addAll(fileMenu, editMenu, viewMenu, toolsMenu, helpMenu);
+        menuBar.getMenus().addAll(fileMenu, editMenu, toolsMenu);
         
         // Menu actions implemented
         // Admins can upload/download/delete their own files, but not other users' files
@@ -2598,7 +2583,16 @@ public class MainController {
             String newPwd = passwordData.get("new");
             String confirm = passwordData.get("confirm");
             
+            // COMMENTED OUT FOR LIVE DEMO - Allow any password (e.g., "1")
             // Validate
+            if (newPwd.isEmpty()) {
+                DialogUtil.showError("Invalid Password", "Password cannot be empty", 
+                    "Password cannot be empty.");
+                return;
+            }
+            
+            // COMMENTED OUT - Password validation rules
+            /*
             if (newPwd.isEmpty()) {
                 DialogUtil.showError("Invalid Password", "Password cannot be empty", 
                     "Password must meet the requirements: UPPER CASE, lowercase, numbers, 6-15 characters.");
@@ -2643,6 +2637,7 @@ public class MainController {
                     "Password must contain at least one number.");
                 return;
             }
+            */
             
             if (!newPwd.equals(confirm)) {
                 DialogUtil.showError("Password Mismatch", "Passwords do not match", 

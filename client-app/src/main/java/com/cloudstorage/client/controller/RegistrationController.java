@@ -96,12 +96,15 @@ public class RegistrationController {
         grid.add(emailField, 1, 4);
         
         // Password rules label
+        // COMMENTED OUT FOR LIVE DEMO - Allow any password (e.g., "1")
+        /*
         Label passwordRulesLabel = new Label(
             "Password must contain:\n• UPPER CASE letters\n• lowercase letters\n• Numbers\n• Length: 6-15 characters");
         passwordRulesLabel.setStyle(ColorScheme.STYLE_TEXT_MUTED + " -fx-font-size: 11px;");
         passwordRulesLabel.setWrapText(true);
         GridPane.setColumnSpan(passwordRulesLabel, 2);
         grid.add(passwordRulesLabel, 0, 5);
+        */
         
         // Error label
         Label errorLabel = new Label();
@@ -158,7 +161,9 @@ public class RegistrationController {
                 return;
             }
             
+            // COMMENTED OUT FOR LIVE DEMO - Allow any password (e.g., "1")
             // Validate password rules: UPPER CASE, LOWERCASE, NUMBERS, length 6-15
+            /*
             if (password.isEmpty()) {
                 errorLabel.setText("Password cannot be empty");
                 errorLabel.setVisible(true);
@@ -199,6 +204,14 @@ public class RegistrationController {
             
             if (!hasNumber) {
                 errorLabel.setText("Password must contain at least one number");
+                errorLabel.setVisible(true);
+                return;
+            }
+            */
+            
+            // Minimal validation: only check if password is not empty
+            if (password.isEmpty()) {
+                errorLabel.setText("Password cannot be empty");
                 errorLabel.setVisible(true);
                 return;
             }
