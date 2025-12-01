@@ -593,9 +593,9 @@ public class LoadBalancer {
                 requestBuilder.header("Content-Type", req.headers("Content-Type"));
             }
             
-            // Optional: Simulate real-world latency with artificial delay (1.0 to 5.0 seconds)
-            // Set LB_DELAY_ENABLED=true to enable simulation (disabled by default for performance)
-            String delayConfig = System.getenv().getOrDefault("LB_DELAY_ENABLED", "false");
+            // Simulate real-world latency with artificial delay (1.0 to 5.0 seconds)
+            // Set LB_DELAY_ENABLED=false to disable simulation (enabled by default)
+            String delayConfig = System.getenv().getOrDefault("LB_DELAY_ENABLED", "true");
             if ("true".equalsIgnoreCase(delayConfig)) {
                 double delaySeconds = 1.0 + (Math.random() * 4.0); // Random delay between 1.0 and 5.0 seconds
                 try {
