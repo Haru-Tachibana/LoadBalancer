@@ -9,6 +9,24 @@ services:
     networks:
       - cloud-storage-network
 
+  # Log Aggregator (centralized logging service)
+  log-aggregator:
+    build:
+      context: .
+      dockerfile: docker/log-aggregator/Dockerfile
+    ports:
+      - "9090:9090"  # HTTP API for querying logs
+    depends_on:
+      - mqtt-broker
+    environment:
+      - MQTT_BROKER=tcp://mqtt-broker:1883
+      - LOGS_DIR=/var/logs/cloud-storage
+    volumes:
+      - log-storage:/var/logs/cloud-storage  # Persistent log storage
+    networks:
+      - cloud-storage-network
+    restart: unless-stopped
+
   # Load Balancer (always running)
   load-balancer:
     build:
@@ -26,7 +44,7 @@ services:
       - cloud-storage-network
     restart: unless-stopped
 
-
+  # Aggregator Service (lazy startup - started when file upload occurs)
   aggregator:
     build:
       context: .
@@ -43,7 +61,7 @@ services:
       - processing
     restart: "no"  # DO NOT auto-restart - managed by host-manager
 
-
+  # File Server 1 (lazy startup - started when file upload occurs)
   file-server-1:
     build:
       context: .
@@ -66,7 +84,7 @@ services:
       - processing
     restart: "no"  # DO NOT auto-restart - managed by host-manager
 
-
+  # File Server 2 (lazy startup - started when file upload occurs)
   file-server-2:
     build:
       context: .
@@ -89,7 +107,7 @@ services:
       - processing
     restart: "no"  # DO NOT auto-restart - managed by host-manager
 
-
+  # File Server 3 (lazy startup - started when file upload occurs)
   file-server-3:
     build:
       context: .
@@ -112,7 +130,7 @@ services:
       - processing
     restart: "no"  # DO NOT auto-restart - managed by host-manager
 
-
+  # File Server 4 (lazy startup - started when file upload occurs)
   file-server-4:
     build:
       context: .
@@ -207,6 +225,11 @@ services:
     environment:
       - JAVA_OPTS=-Djenkins.install.runSetupWizard=false
       - JENKINS_OPTS=--httpPort=8080
+      # Gitea integration configuration
+      - GITEA_URL=http://gitea:3000
+      - GITEA_USER=gitea
+      - GITEA_REPO_NAME=cloud-storage-monorepo
+      - GITEA_BRANCH=main
     networks:
       - cloud-storage-network
     depends_on:
@@ -239,3 +262,4 @@ volumes:
   jenkins-data:
   client-app-data:
   gitea-data:
+  log-storage:  # Centralized logging storage
