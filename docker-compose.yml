@@ -212,7 +212,7 @@ services:
     restart: unless-stopped
 
   # Jenkins CI/CD
-    jenkins:
+  jenkins:
     image: jenkins/jenkins:lts-jdk21
     user: root
     ports:
