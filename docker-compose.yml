@@ -212,8 +212,9 @@ services:
     restart: unless-stopped
 
   # Jenkins CI/CD
-  jenkins:
-    image: jenkins/jenkins:lts
+    jenkins:
+    image: jenkins/jenkins:lts-jdk21
+    user: root
     ports:
       - "8085:8080"
       - "50000:50000"
@@ -225,7 +226,6 @@ services:
     environment:
       - JAVA_OPTS=-Djenkins.install.runSetupWizard=false
       - JENKINS_OPTS=--httpPort=8080
-      # Gitea integration configuration
       - GITEA_URL=http://gitea:3000
       - GITEA_USER=gitea
       - GITEA_REPO_NAME=cloud-storage-monorepo
