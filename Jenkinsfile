@@ -52,8 +52,6 @@ pipeline {
                 echo 'Starting services for integration tests...'
                 sh 'docker-compose up -d'
                 sleep(time: 30, unit: 'SECONDS')
-                echo 'Running integration tests...'
-                // Add integration test commands here
                 sh 'docker-compose ps'
             }
             post {
@@ -78,4 +76,3 @@ pipeline {
         }
     }
 }
-
