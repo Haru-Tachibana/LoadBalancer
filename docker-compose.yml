@@ -163,6 +163,7 @@ services:
     environment:
       - MQTT_BROKER=tcp://mqtt-broker:1883
       - COMPOSE_PROJECT_NAME=loadbalancer-main
+      - COMPOSE_PROJECT_DIR=/workspace
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - .:/workspace:ro  # Mount project directory so docker compose can find docker-compose.yml
