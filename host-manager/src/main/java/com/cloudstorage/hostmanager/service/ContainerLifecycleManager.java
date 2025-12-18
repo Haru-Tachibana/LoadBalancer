@@ -19,13 +19,15 @@ import java.util.stream.Collectors;
  * - Starts containers when tasks arrive in waiting queue
  * - Stops containers when all queues are empty (except main, load-balancer, MySQL)
  */
+
+
 public class ContainerLifecycleManager {
     
     private DockerClient dockerClient;
     private static final String DOCKER_SOCKET = "unix:///var/run/docker.sock";
     
-    // Docker Compose project prefix for container names
-    private static final String PROJECT_PREFIX = "cloud-storage-monorepo-";
+    private static final String PROJECT_NAME = System.getenv().getOrDefault("COMPOSE_PROJECT_NAME", "loadbalancer-main");
+    private static final String PROJECT_PREFIX = PROJECT_NAME + "-";
     
     // Container names that should always stay running
     private static final Set<String> ALWAYS_RUNNING = Set.of(
@@ -199,7 +201,7 @@ public class ContainerLifecycleManager {
             // We only want to start the processing services: aggregator and file-servers
             ProcessBuilder processBuilder = new ProcessBuilder(
                 "docker", "compose", 
-                "--project-name", "cloud-storage-monorepo",
+                "--project-name", PROJECT_NAME,
                 "--project-directory", composeDirFile.getAbsolutePath(),
                 "up", "-d",
                 "--no-recreate",  // Don't recreate existing containers
@@ -207,10 +209,10 @@ public class ContainerLifecycleManager {
             );
             processBuilder.directory(composeDirFile);
             // Also set environment variable for compatibility
-            processBuilder.environment().put("COMPOSE_PROJECT_NAME", "cloud-storage-monorepo");
+            processBuilder.environment().put("COMPOSE_PROJECT_NAME", PROJECT_NAME);
             
             processBuilder.redirectErrorStream(true);
-            System.out.println("Executing: docker compose --project-name cloud-storage-monorepo up -d --no-recreate aggregator file-server-1 file-server-2 file-server-3 file-server-4");
+            System.out.println("Executing: docker compose --project-name loadbalancer up -d --no-recreate aggregator file-server-1 file-server-2 file-server-3 file-server-4");
             System.out.println("Working directory: " + composeDirFile.getAbsolutePath());
             
             Process process = processBuilder.start();
@@ -258,8 +260,8 @@ public class ContainerLifecycleManager {
     private boolean isContainerExisting(String containerName) {
         try {
             // Docker Compose names containers as: {project-name}-{service-name}-{index}
-            // So "aggregator" becomes "cloud-storage-monorepo-aggregator-1"
-            String projectName = "cloud-storage-monorepo";
+            // So "aggregator" becomes "PROJECT_NAME-aggregator-1"
+            String projectName = PROJECT_NAME;
             String prefixedPattern = projectName + "-" + containerName + "-";
             
             List<Container> containers = dockerClient.listContainersCmd()
@@ -294,7 +296,7 @@ public class ContainerLifecycleManager {
      */
     private String getActualContainerName(String serviceName) {
         try {
-            String projectName = "cloud-storage-monorepo";
+            String projectName = PROJECT_NAME;
             String prefixedPattern = projectName + "-" + serviceName + "-";
             
             List<Container> containers = dockerClient.listContainersCmd()
@@ -438,7 +440,7 @@ public class ContainerLifecycleManager {
      */
     public boolean isContainerRunning(String containerName) {
         try {
-            String projectName = "cloud-storage-monorepo";
+            String projectName = PROJECT_NAME;
             String prefixedPattern = projectName + "-" + containerName + "-";
             
             List<Container> containers = dockerClient.listContainersCmd()
@@ -486,7 +488,7 @@ public class ContainerLifecycleManager {
                 return true;
             } catch (Exception e1) {
                 // If name doesn't work, try to find by name and use ID
-                String projectName = "cloud-storage-monorepo";
+                String projectName = PROJECT_NAME;
                 String prefixedPattern = projectName + "-" + containerName + "-";
                 
                 List<Container> containers = dockerClient.listContainersCmd()
