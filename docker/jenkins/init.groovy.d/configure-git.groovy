@@ -1,8 +1,4 @@
 import jenkins.model.*
-import hudson.plugins.git.*
-import org.jenkinsci.plugins.workflow.job.WorkflowJob
-import org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition
-import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition
 import java.util.logging.Logger
 
 def logger = Logger.getLogger("")
@@ -10,8 +6,41 @@ def logger = Logger.getLogger("")
 // Configure Git plugin and create pipeline job connected to Olympus
 def instance = Jenkins.getInstance()
 
-// Wait a bit for plugins to be fully loaded
-Thread.sleep(5000)
+// Wait for plugins to be fully loaded (workflow plugins need more time)
+def maxWait = 30 // seconds
+def waited = 0
+while (waited < maxWait) {
+    def workflowPlugin = instance.pluginManager.getPlugin('workflow-aggregator')
+    if (workflowPlugin != null && workflowPlugin.isActive()) {
+        break
+    }
+    Thread.sleep(1000)
+    waited++
+    logger.info("Waiting for workflow plugins to load... (${waited}s)")
+}
+Thread.sleep(3000) // Additional wait for classes to be available
+
+// Try to load classes dynamically
+def WorkflowJobClass
+def CpsScmFlowDefinitionClass
+def CpsFlowDefinitionClass
+def GitSCMClass
+def BranchSpecClass
+def UserRemoteConfigClass
+
+try {
+    WorkflowJobClass = Class.forName('org.jenkinsci.plugins.workflow.job.WorkflowJob')
+    CpsScmFlowDefinitionClass = Class.forName('org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition')
+    CpsFlowDefinitionClass = Class.forName('org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition')
+    GitSCMClass = Class.forName('hudson.plugins.git.GitSCM')
+    BranchSpecClass = Class.forName('hudson.plugins.git.BranchSpec')
+    UserRemoteConfigClass = Class.forName('hudson.plugins.git.UserRemoteConfig')
+    logger.info("Successfully loaded workflow and git plugin classes")
+} catch (ClassNotFoundException e) {
+    logger.severe("Failed to load required classes: ${e.message}")
+    logger.severe("Workflow plugins may not be fully loaded. Job creation will be skipped.")
+    return
+}
 
 // Check for Git plugin
 def gitPlugin = instance.pluginManager.getPlugin('git')
@@ -40,7 +69,7 @@ if (job == null) {
     
     try {
         // Create a new pipeline job
-        job = new WorkflowJob(instance, jobName)
+        job = WorkflowJobClass.newInstance(instance, jobName)
         instance.add(job, jobName)
         
         // Configure Git SCM for the pipeline
@@ -49,17 +78,17 @@ if (job == null) {
                 // Create Git SCM configuration using UserRemoteConfig
                 // credentialsId can be set via OLYMPUS_CREDENTIALS_ID environment variable
                 def userRemoteConfigs = [
-                    new UserRemoteConfig(repoUrl, null, credentialsId, null)
+                    UserRemoteConfigClass.newInstance(repoUrl, null, credentialsId, null)
                 ]
                 def branches = [
-                    new BranchSpec("*/${branch}")
+                    BranchSpecClass.newInstance("*/${branch}")
                 ]
                 
                 // Create Git SCM with proper configuration
-                def gitScm = new GitSCM(userRemoteConfigs, branches, false, [], null, null, [])
+                def gitScm = GitSCMClass.newInstance(userRemoteConfigs, branches, false, [], null, null, [])
                 
                 // Configure pipeline to use Jenkinsfile from Git
-                def flowDefinition = new CpsScmFlowDefinition(gitScm, 'Jenkinsfile')
+                def flowDefinition = CpsScmFlowDefinitionClass.newInstance(gitScm, 'Jenkinsfile')
                 job.setDefinition(flowDefinition)
                 
                 logger.info("Job '${jobName}' configured with Git SCM from Olympus: ${repoUrl}")
@@ -92,7 +121,7 @@ pipeline {
     }
 }
 """
-                def fallbackDefinition = new CpsFlowDefinition(fallbackPipeline, true)
+                def fallbackDefinition = CpsFlowDefinitionClass.newInstance(fallbackPipeline, true)
                 job.setDefinition(fallbackDefinition)
             }
         } else {
@@ -116,7 +145,7 @@ pipeline {
     }
 }
 """
-            def basicDefinition = new CpsFlowDefinition(basicPipeline, true)
+            def basicDefinition = CpsFlowDefinitionClass.newInstance(basicPipeline, true)
             job.setDefinition(basicDefinition)
         }
         
@@ -130,19 +159,19 @@ pipeline {
     logger.info("Job '${jobName}' already exists - skipping creation")
     
     // Update existing job if Git SCM is not configured
-    if (gitPlugin != null && job instanceof WorkflowJob) {
+    if (gitPlugin != null && WorkflowJobClass.isInstance(job)) {
         try {
             def definition = job.getDefinition()
-            if (definition == null || !(definition instanceof CpsScmFlowDefinition)) {
+            if (definition == null || !(CpsScmFlowDefinitionClass.isInstance(definition))) {
                 logger.info("Updating existing job with Git SCM configuration")
                 def userRemoteConfigs = [
-                    new UserRemoteConfig(repoUrl, null, credentialsId, null)
+                    UserRemoteConfigClass.newInstance(repoUrl, null, credentialsId, null)
                 ]
                 def branches = [
-                    new BranchSpec("*/${branch}")
+                    BranchSpecClass.newInstance("*/${branch}")
                 ]
-                def gitScm = new GitSCM(userRemoteConfigs, branches, false, [], null, null, [])
-                def flowDefinition = new CpsScmFlowDefinition(gitScm, 'Jenkinsfile')
+                def gitScm = GitSCMClass.newInstance(userRemoteConfigs, branches, false, [], null, null, [])
+                def flowDefinition = CpsScmFlowDefinitionClass.newInstance(gitScm, 'Jenkinsfile')
                 job.setDefinition(flowDefinition)
                 instance.save()
                 logger.info("Updated job '${jobName}' with Git SCM configuration")

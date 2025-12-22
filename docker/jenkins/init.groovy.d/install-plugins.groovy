@@ -34,10 +34,10 @@ pluginParameter.each {
             uc.updateAllSites()
             initialized = true
         }
-        def plugin = uc.getPlugin(it)
-        if (plugin) {
+        def updateCenterPlugin = uc.getPlugin(it)
+        if (updateCenterPlugin) {
             logger.info("Installing ${it}")
-            plugin.deploy()
+            updateCenterPlugin.deploy()
             installed = true
         }
     } else {

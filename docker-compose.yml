@@ -196,25 +196,19 @@ services:
       timeout: 5s
       retries: 5
 
-  # GitHub Server (Gitea)
-  gitea:
-    image: gitea/gitea:latest
-    ports:
-      - "3001:3000"
-      - "2222:22"
-    volumes:
-      - gitea-data:/data
-      - /etc/timezone:/etc/timezone:ro
-      - /etc/localtime:/etc/localtime:ro
-    environment:
-      - USER_UID=1000
-      - USER_GID=1000
-      - GITEA__database__DB_TYPE=sqlite3
-      - GITEA__database__PATH=/data/gitea/gitea.db
-      - GITEA__database__LOG_SQL=false
-    networks:
-      - cloud-storage-network
-    restart: unless-stopped
+  # GitHub Actions Runner (Official GitHub Container)
+  # Uncomment and configure if you need GitHub Actions instead of/in addition to Jenkins
+  # github-actions-runner:
+  #   image: myoung34/github-runner:latest
+  #   environment:
+  #     - RUNNER_NAME=loadbalancer-runner
+  #     - RUNNER_TOKEN=${GITHUB_RUNNER_TOKEN}
+  #     - RUNNER_REPOSITORY_URL=https://olympus.ntu.ac.uk/n1373616/LoadBalancer
+  #     - RUNNER_WORKDIR=/tmp/github-runner
+  #   volumes:
+  #     - /var/run/docker.sock:/var/run/docker.sock
+  #   networks:
+  #     - cloud-storage-network
 
   # Jenkins CI/CD
   jenkins:
@@ -266,5 +260,4 @@ volumes:
   mysql-data:
   jenkins-data:
   client-app-data:
-  gitea-data:
   log-storage:  # Centralized logging storage
