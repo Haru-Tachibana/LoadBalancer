@@ -17,14 +17,14 @@ pipeline {
         stage('Build') {
             steps {
                 echo 'Building all modules with Maven...'
-                sh 'mvn clean compile -DskipTests'
+                sh './mvnw clean compile -DskipTests'
             }
         }
         
         stage('Test') {
             steps {
                 echo 'Running unit tests...'
-                sh 'mvn test'
+                sh './mvnw test'
             }
             post {
                 always {
@@ -36,7 +36,7 @@ pipeline {
         stage('Package') {
             steps {
                 echo 'Packaging JAR files...'
-                sh 'mvn package -DskipTests'
+                sh './mvnw package -DskipTests'
             }
         }
         
