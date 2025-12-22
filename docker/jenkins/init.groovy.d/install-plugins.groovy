@@ -14,6 +14,8 @@ def pluginParameter = [
     'pipeline-stage-view',
     'junit',
     'credentials',
+    'plain-credentials',
+    'ssh-credentials',
     'credentials-binding'
 ]
 
