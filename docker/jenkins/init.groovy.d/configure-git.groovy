@@ -182,17 +182,37 @@ pipeline {
             }
             
             if (needsUpdate && credentialsId) {
-                def userRemoteConfigs = [
-                    UserRemoteConfigClass.newInstance(repoUrl, "", credentialsId, "")
-                ]
-                def branches = [
-                    BranchSpecClass.newInstance("*/${branch}")
-                ]
-                def gitScm = GitSCMClass.newInstance(userRemoteConfigs, branches, false, [], null, null, [])
-                def flowDefinition = CpsScmFlowDefinitionClass.newInstance(gitScm, 'Jenkinsfile')
-                job.setDefinition(flowDefinition)
-                instance.save()
-                logger.info("Updated job '${jobName}' with Git SCM configuration")
+                try {
+                    // Use setter methods to properly configure UserRemoteConfig
+                    def userRemoteConfig = UserRemoteConfigClass.newInstance(repoUrl, null, null, null)
+                    // Set credentials using reflection to call setCredentialsId method
+                    def setCredentialsIdMethod = UserRemoteConfigClass.getMethod("setCredentialsId", String.class)
+                    setCredentialsIdMethod.invoke(userRemoteConfig, credentialsId)
+                    
+                    def userRemoteConfigs = [userRemoteConfig]
+                    def branches = [
+                        BranchSpecClass.newInstance("*/${branch}")
+                    ]
+                    def gitScm = GitSCMClass.newInstance(userRemoteConfigs, branches, false, [], null, null, [])
+                    def flowDefinition = CpsScmFlowDefinitionClass.newInstance(gitScm, 'Jenkinsfile')
+                    job.setDefinition(flowDefinition)
+                    instance.save()
+                    logger.info("Updated job '${jobName}' with Git SCM configuration and credentials")
+                } catch (Exception e) {
+                    logger.warning("Could not update job using setter methods: ${e.message}")
+                    // Fallback to constructor approach
+                    def userRemoteConfigs = [
+                        UserRemoteConfigClass.newInstance(repoUrl, "", credentialsId, "")
+                    ]
+                    def branches = [
+                        BranchSpecClass.newInstance("*/${branch}")
+                    ]
+                    def gitScm = GitSCMClass.newInstance(userRemoteConfigs, branches, false, [], null, null, [])
+                    def flowDefinition = CpsScmFlowDefinitionClass.newInstance(gitScm, 'Jenkinsfile')
+                    job.setDefinition(flowDefinition)
+                    instance.save()
+                    logger.info("Updated job '${jobName}' with Git SCM configuration (fallback method)")
+                }
             }
         } catch (Exception e) {
             logger.warning("Could not update existing job: ${e.message}")
