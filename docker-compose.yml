@@ -1,0 +1,270 @@
+name: loadbalancer
+
+services:
+  # MQTT Broker for messaging
+  mqtt-broker:
+    image: eclipse-mosquitto:2.0
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./docker/mqtt/mosquitto.conf:/mosquitto/config/mosquitto.conf
+    networks:
+      - cloud-storage-network
+
+  # Log Aggregator (centralized logging service)
+  log-aggregator:
+    build:
+      context: .
+      dockerfile: docker/log-aggregator/Dockerfile
+    ports:
+      - "9090:9090"  # HTTP API for querying logs
+    depends_on:
+      - mqtt-broker
+    environment:
+      - MQTT_BROKER=tcp://mqtt-broker:1883
+      - LOGS_DIR=/var/logs/cloud-storage
+    volumes:
+      - log-storage:/var/logs/cloud-storage  # Persistent log storage
+    networks:
+      - cloud-storage-network
+    restart: unless-stopped
+
+  # Load Balancer (always running)
+  load-balancer:
+    build:
+      context: .
+      dockerfile: docker/load-balancer/Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      - mysql
+      - mqtt-broker
+    environment:
+      - MQTT_BROKER=tcp://mqtt-broker:1883
+      - DOCKER_ENV=true
+    networks:
+      - cloud-storage-network
+    restart: unless-stopped
+
+  # Aggregator Service (lazy startup - started when file upload occurs)
+  aggregator:
+    build:
+      context: .
+      dockerfile: docker/aggregator/Dockerfile
+    ports:
+      - "8090:8090"
+    depends_on:
+      - mysql
+    environment:
+      - DOCKER_ENV=true
+    networks:
+      - cloud-storage-network
+    profiles:
+      - processing
+    restart: "no"  # DO NOT auto-restart - managed by host-manager
+
+  # File Server 1 (lazy startup - started when file upload occurs)
+  file-server-1:
+    build:
+      context: .
+      dockerfile: docker/file-server/Dockerfile
+    ports:
+      - "8081:8081"
+    environment:
+      - SERVER_PORT=8081
+      - SERVER_ID=file-server-1
+      - MYSQL_URL=jdbc:mysql://mysql:3306/cloudstorage
+      - MYSQL_USER=clouduser
+      - MYSQL_PASSWORD=cloudpass
+    volumes:
+      - file-server-1-storage:/app/storage
+    depends_on:
+      - mysql
+    networks:
+      - cloud-storage-network
+    profiles:
+      - processing
+    restart: "no"  # DO NOT auto-restart - managed by host-manager
+
+  # File Server 2 (lazy startup - started when file upload occurs)
+  file-server-2:
+    build:
+      context: .
+      dockerfile: docker/file-server/Dockerfile
+    ports:
+      - "8082:8082"
+    environment:
+      - SERVER_PORT=8082
+      - SERVER_ID=file-server-2
+      - MYSQL_URL=jdbc:mysql://mysql:3306/cloudstorage
+      - MYSQL_USER=clouduser
+      - MYSQL_PASSWORD=cloudpass
+    volumes:
+      - file-server-2-storage:/app/storage
+    depends_on:
+      - mysql
+    networks:
+      - cloud-storage-network
+    profiles:
+      - processing
+    restart: "no"  # DO NOT auto-restart - managed by host-manager
+
+  # File Server 3 (lazy startup - started when file upload occurs)
+  file-server-3:
+    build:
+      context: .
+      dockerfile: docker/file-server/Dockerfile
+    ports:
+      - "8083:8083"
+    environment:
+      - SERVER_PORT=8083
+      - SERVER_ID=file-server-3
+      - MYSQL_URL=jdbc:mysql://mysql:3306/cloudstorage
+      - MYSQL_USER=clouduser
+      - MYSQL_PASSWORD=cloudpass
+    volumes:
+      - file-server-3-storage:/app/storage
+    depends_on:
+      - mysql
+    networks:
+      - cloud-storage-network
+    profiles:
+      - processing
+    restart: "no"  # DO NOT auto-restart - managed by host-manager
+
+  # File Server 4 (lazy startup - started when file upload occurs)
+  file-server-4:
+    build:
+      context: .
+      dockerfile: docker/file-server/Dockerfile
+    ports:
+      - "8084:8084"
+    environment:
+      - SERVER_PORT=8084
+      - SERVER_ID=file-server-4
+      - MYSQL_URL=jdbc:mysql://mysql:3306/cloudstorage
+      - MYSQL_USER=clouduser
+      - MYSQL_PASSWORD=cloudpass
+    volumes:
+      - file-server-4-storage:/app/storage
+    depends_on:
+      - mysql
+    networks:
+      - cloud-storage-network
+    profiles:
+      - processing
+    restart: "no"  # DO NOT auto-restart - managed by host-manager
+
+  # Host Manager (always running - needed to receive MQTT scaling requests)
+  host-manager:
+    build:
+      context: .
+      dockerfile: docker/host-manager/Dockerfile
+    depends_on:
+      - mqtt-broker
+    environment:
+      - MQTT_BROKER=tcp://mqtt-broker:1883
+      - COMPOSE_PROJECT_NAME=loadbalancer
+      - COMPOSE_PROJECT_DIR=/workspace
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/workspace:ro  # Mount project directory so docker compose can find docker-compose.yml
+    networks:
+      - cloud-storage-network
+    restart: unless-stopped
+
+  # MySQL Database
+  mysql:
+    image: mysql:8.0
+    ports:
+      - "3306:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=rootpassword
+      - MYSQL_DATABASE=cloudstorage
+      - MYSQL_USER=clouduser
+      - MYSQL_PASSWORD=cloudpass
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./docker/mysql/fix-permissions.sh:/docker-entrypoint-initdb.d/02-fix-permissions.sh
+    command: --default-authentication-plugin=mysql_native_password
+    networks:
+      - cloud-storage-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # GitHub Server (Gitea)
+  gitea:
+    image: gitea/gitea:latest
+    ports:
+      - "3001:3000"
+      - "2222:22"
+    volumes:
+      - gitea-data:/data
+      - /etc/timezone:/etc/timezone:ro
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - USER_UID=1000
+      - USER_GID=1000
+      - GITEA__database__DB_TYPE=sqlite3
+      - GITEA__database__PATH=/data/gitea/gitea.db
+      - GITEA__database__LOG_SQL=false
+    networks:
+      - cloud-storage-network
+    restart: unless-stopped
+
+  # Jenkins CI/CD
+  jenkins:
+    image: jenkins/jenkins:lts-jdk21
+    user: root
+    ports:
+      - "8085:8080"
+      - "50000:50000"
+    volumes:
+      - jenkins-data:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./docker/jenkins/init.groovy.d:/usr/share/jenkins/ref/init.groovy.d
+      - ./docker/jenkins/jenkins.yaml:/var/jenkins_home/jenkins.yaml
+    environment:
+      - JAVA_OPTS=-Djenkins.install.runSetupWizard=false
+      - JENKINS_OPTS=--httpPort=8080
+      - GITEA_URL=http://gitea:3000
+      - GITEA_USER=gitea
+      - GITEA_REPO_NAME=cloud-storage-monorepo
+      - GITEA_BRANCH=main
+    networks:
+      - cloud-storage-network
+    depends_on:
+      - mysql
+      - gitea
+
+  # Client App (JavaFX GUI)
+  client-app:
+    build:
+      context: .
+      dockerfile: docker/client-app/Dockerfile
+    volumes:
+      - client-app-data:/app/data
+    networks:
+      - cloud-storage-network
+    environment:
+      - DISPLAY=${DISPLAY}
+    # Note: For GUI, may need X11 forwarding or run natively
+
+networks:
+  cloud-storage-network:
+    driver: bridge
+
+volumes:
+  file-server-1-storage:
+  file-server-2-storage:
+  file-server-3-storage:
+  file-server-4-storage:
+  mysql-data:
+  jenkins-data:
+  client-app-data:
+  gitea-data:
+  log-storage:  # Centralized logging storage
