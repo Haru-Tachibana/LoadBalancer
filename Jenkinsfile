@@ -28,7 +28,15 @@ pipeline {
             }
             post {
                 always {
-                    junit '**/target/surefire-reports/*.xml'
+                    script {
+                        // Only publish test results if reports exist
+                        def testResults = findFiles(glob: '**/target/surefire-reports/*.xml')
+                        if (testResults.length > 0) {
+                            junit '**/target/surefire-reports/*.xml'
+                        } else {
+                            echo 'No test report files found. Tests may not have been executed or no tests exist.'
+                        }
+                    }
                 }
             }
         }
