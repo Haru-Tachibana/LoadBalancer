@@ -159,12 +159,29 @@ pipeline {
 } else {
     logger.info("Job '${jobName}' already exists - skipping creation")
     
-    // Update existing job if Git SCM is not configured
+    // Update existing job if Git SCM is not configured or credentials are missing
     if (gitPlugin != null && WorkflowJobClass.isInstance(job)) {
         try {
             def definition = job.getDefinition()
+            def needsUpdate = false
+            
             if (definition == null || !(CpsScmFlowDefinitionClass.isInstance(definition))) {
+                needsUpdate = true
                 logger.info("Updating existing job with Git SCM configuration")
+            } else if (CpsScmFlowDefinitionClass.isInstance(definition) && credentialsId) {
+                // Check if credentials are configured
+                def scm = definition.getScm()
+                if (scm != null && GitSCMClass.isInstance(scm)) {
+                    def userRemoteConfigs = scm.getUserRemoteConfigs()
+                    if (userRemoteConfigs == null || userRemoteConfigs.isEmpty() || 
+                        userRemoteConfigs[0].getCredentialsId() != credentialsId) {
+                        needsUpdate = true
+                        logger.info("Updating existing job Git SCM credentials")
+                    }
+                }
+            }
+            
+            if (needsUpdate && credentialsId) {
                 def userRemoteConfigs = [
                     UserRemoteConfigClass.newInstance(repoUrl, "", credentialsId, "")
                 ]
@@ -179,6 +196,7 @@ pipeline {
             }
         } catch (Exception e) {
             logger.warning("Could not update existing job: ${e.message}")
+            e.printStackTrace()
         }
     }
 }

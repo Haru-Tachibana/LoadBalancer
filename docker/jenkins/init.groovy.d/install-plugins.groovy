@@ -14,18 +14,27 @@ def uc = instance.getUpdateCenter()
 uc.updateAllSites()
 Thread.sleep(3000) // Wait for update center to refresh
 
+// Install dependencies FIRST, then plugins that depend on them
 def pluginsToInstall = [
+    // Dependencies (install first)
+    'oss-symbols-api',  // Required by maven-plugin and javadoc
+    'prism-api',  // Required by junit
+    'echarts-api',  // Required by junit
+    'docker-java-api',  // Required by docker-plugin
+    // Core plugins
     'git',
     'workflow-aggregator',
-    'maven-plugin',
     'docker-workflow',
-    'docker-plugin',
     'pipeline-stage-view',
-    'junit',
     'credentials',
     'plain-credentials',
     'ssh-credentials',
-    'credentials-binding'
+    'credentials-binding',
+    // Plugins that depend on the above (install after dependencies)
+    'docker-plugin',  // Requires docker-java-api
+    'maven-plugin',  // Requires oss-symbols-api
+    'junit',  // Requires prism-api and echarts-api
+    'javadoc'  // Requires oss-symbols-api
 ]
 
 def installed = false
