@@ -76,9 +76,10 @@ if (job == null) {
         if (gitPlugin != null) {
             try {
                 // Create Git SCM configuration using UserRemoteConfig
+                // Constructor: UserRemoteConfig(String url, String refspec, String credentialsId, String name)
                 // credentialsId can be set via OLYMPUS_CREDENTIALS_ID environment variable
                 def userRemoteConfigs = [
-                    UserRemoteConfigClass.newInstance(repoUrl, null, credentialsId, null)
+                    UserRemoteConfigClass.newInstance(repoUrl, "", credentialsId, "")
                 ]
                 def branches = [
                     BranchSpecClass.newInstance("*/${branch}")
@@ -165,7 +166,7 @@ pipeline {
             if (definition == null || !(CpsScmFlowDefinitionClass.isInstance(definition))) {
                 logger.info("Updating existing job with Git SCM configuration")
                 def userRemoteConfigs = [
-                    UserRemoteConfigClass.newInstance(repoUrl, null, credentialsId, null)
+                    UserRemoteConfigClass.newInstance(repoUrl, "", credentialsId, "")
                 ]
                 def branches = [
                     BranchSpecClass.newInstance("*/${branch}")
