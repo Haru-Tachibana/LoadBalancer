@@ -7,7 +7,7 @@ import java.util.logging.Logger
 
 def logger = Logger.getLogger("")
 
-// Configure Git plugin and create pipeline job connected to Gitea
+// Configure Git plugin and create pipeline job connected to Olympus
 def instance = Jenkins.getInstance()
 
 // Wait a bit for plugins to be fully loaded
@@ -21,17 +21,18 @@ if (gitPlugin == null) {
     logger.info("Git plugin is installed: ${gitPlugin.getShortName()}")
 }
 
-// Gitea configuration - use environment variables or defaults
-def giteaUrl = System.getenv('GITEA_URL') ?: 'http://gitea:3000'
-def giteaUser = System.getenv('GITEA_USER') ?: 'gitea'
-def repoName = System.getenv('GITEA_REPO_NAME') ?: 'cloud-storage-monorepo'
-def repoUrl = "${giteaUrl}/${giteaUser}/${repoName}.git"
-def branch = System.getenv('GITEA_BRANCH') ?: 'main'
+// Olympus repository configuration - use environment variables or defaults
+def olympusUrl = System.getenv('OLYMPUS_URL') ?: 'https://olympus.ntu.ac.uk'
+def olympusUser = System.getenv('OLYMPUS_USER') ?: 'n1373616'
+def repoName = System.getenv('OLYMPUS_REPO_NAME') ?: 'LoadBalancer'
+def repoUrl = "${olympusUrl}/${olympusUser}/${repoName}.git"
+def branch = System.getenv('OLYMPUS_BRANCH') ?: 'main'
+def credentialsId = System.getenv('OLYMPUS_CREDENTIALS_ID') ?: null
 
-logger.info("Configuring Jenkins job to connect to Gitea repository: ${repoUrl}")
+logger.info("Configuring Jenkins job to connect to Olympus repository: ${repoUrl}")
 
-// Create a pipeline job that pulls from Gitea
-def jobName = 'cloud-storage-build'
+// Create a pipeline job that pulls from Olympus
+def jobName = 'LoadBalancer-build'
 def job = instance.getItem(jobName)
 
 if (job == null) {
@@ -46,8 +47,9 @@ if (job == null) {
         if (gitPlugin != null) {
             try {
                 // Create Git SCM configuration using UserRemoteConfig
+                // credentialsId can be set via OLYMPUS_CREDENTIALS_ID environment variable
                 def userRemoteConfigs = [
-                    new UserRemoteConfig(repoUrl, null, null, null)
+                    new UserRemoteConfig(repoUrl, null, credentialsId, null)
                 ]
                 def branches = [
                     new BranchSpec("*/${branch}")
@@ -60,7 +62,7 @@ if (job == null) {
                 def flowDefinition = new CpsScmFlowDefinition(gitScm, 'Jenkinsfile')
                 job.setDefinition(flowDefinition)
                 
-                logger.info("Job '${jobName}' configured with Git SCM from Gitea: ${repoUrl}")
+                logger.info("Job '${jobName}' configured with Git SCM from Olympus: ${repoUrl}")
             } catch (Exception e) {
                 logger.severe("ERROR: Could not configure Git SCM automatically: ${e.message}")
                 e.printStackTrace()
@@ -134,7 +136,7 @@ pipeline {
             if (definition == null || !(definition instanceof CpsScmFlowDefinition)) {
                 logger.info("Updating existing job with Git SCM configuration")
                 def userRemoteConfigs = [
-                    new UserRemoteConfig(repoUrl, null, null, null)
+                    new UserRemoteConfig(repoUrl, null, credentialsId, null)
                 ]
                 def branches = [
                     new BranchSpec("*/${branch}")

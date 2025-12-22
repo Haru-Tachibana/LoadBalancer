@@ -27,7 +27,7 @@ RUN mkdir -p file-server/src load-balancer/src aggregator/src host-manager/src c
 RUN mvn clean install -pl common-lib,log-aggregator -am -DskipTests
 
 # Runtime stage
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:21-jdk
 
 WORKDIR /app
 

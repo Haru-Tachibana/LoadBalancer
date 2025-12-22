@@ -231,15 +231,15 @@ services:
     environment:
       - JAVA_OPTS=-Djenkins.install.runSetupWizard=false
       - JENKINS_OPTS=--httpPort=8080
-      - GITEA_URL=http://gitea:3000
-      - GITEA_USER=gitea
-      - GITEA_REPO_NAME=cloud-storage-monorepo
-      - GITEA_BRANCH=main
+      - OLYMPUS_URL=https://olympus.ntu.ac.uk
+      - OLYMPUS_USER=n1373616
+      - OLYMPUS_REPO_NAME=LoadBalancer
+      - OLYMPUS_BRANCH=main
+      - OLYMPUS_CREDENTIALS_ID=olympus-credentials
     networks:
       - cloud-storage-network
     depends_on:
       - mysql
-      - gitea
 
   # Client App (JavaFX GUI)
   client-app:

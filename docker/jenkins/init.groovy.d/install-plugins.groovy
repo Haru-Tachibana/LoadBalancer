@@ -12,7 +12,9 @@ def pluginParameter = [
     'docker-workflow',
     'docker-plugin',
     'pipeline-stage-view',
-    'junit'
+    'junit',
+    'credentials',
+    'credentials-binding'
 ]
 
 def instance = Jenkins.getInstance()
