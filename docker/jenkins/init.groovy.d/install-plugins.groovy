@@ -2,10 +2,19 @@ import jenkins.model.*
 import java.util.logging.Logger
 
 def logger = Logger.getLogger("")
-def installed = false
-def initialized = false
 
-def pluginParameter = [
+// Wait for update center to be ready
+Thread.sleep(5000)
+
+def instance = Jenkins.getInstance()
+def pm = instance.getPluginManager()
+def uc = instance.getUpdateCenter()
+
+// Update all sites first
+uc.updateAllSites()
+Thread.sleep(3000) // Wait for update center to refresh
+
+def pluginsToInstall = [
     'git',
     'workflow-aggregator',
     'maven-plugin',
@@ -19,35 +28,39 @@ def pluginParameter = [
     'credentials-binding'
 ]
 
-def instance = Jenkins.getInstance()
-def pm = instance.getPluginManager()
-def uc = instance.getUpdateCenter()
+def installed = false
 
-uc.updateAllSites()
-
-pluginParameter.each {
-    logger.info("Checking ${it}")
-    def plugin = pm.getPlugin(it)
-    if (!plugin) {
-        logger.info("Looking UpdateCenter for ${it}")
-        if (!initialized) {
-            uc.updateAllSites()
-            initialized = true
-        }
-        def updateCenterPlugin = uc.getPlugin(it)
-        if (updateCenterPlugin) {
-            logger.info("Installing ${it}")
-            updateCenterPlugin.deploy()
-            installed = true
+pluginsToInstall.each { pluginId ->
+    logger.info("Checking plugin: ${pluginId}")
+    def plugin = pm.getPlugin(pluginId)
+    
+    if (plugin == null || !plugin.isActive()) {
+        logger.info("Plugin ${pluginId} not installed or not active, installing...")
+        
+        // Get plugin from update center
+        def updateCenterPlugin = uc.getPlugin(pluginId)
+        if (updateCenterPlugin != null) {
+            try {
+                logger.info("Installing plugin: ${pluginId}")
+                updateCenterPlugin.deploy(true).get() // Deploy and wait
+                installed = true
+                logger.info("Successfully installed: ${pluginId}")
+            } catch (Exception e) {
+                logger.warning("Failed to install ${pluginId}: ${e.message}")
+            }
+        } else {
+            logger.warning("Plugin ${pluginId} not found in update center")
         }
     } else {
-        logger.info("${it} already installed")
+        logger.info("Plugin ${pluginId} is already installed and active")
     }
 }
 
 if (installed) {
-    logger.info("Plugins installed, initializing a restart!")
+    logger.info("Some plugins were installed. Saving configuration...")
     instance.save()
-    instance.doSafeRestart()
+    logger.info("Configuration saved. Jenkins will need to be restarted for plugins to be fully active.")
+    logger.info("You can restart Jenkins via: Manage Jenkins -> Restart Jenkins")
+} else {
+    logger.info("All required plugins are already installed or installation completed")
 }
-
