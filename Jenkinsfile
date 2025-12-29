@@ -99,9 +99,12 @@ pipeline {
                         ls -la docker-compose.yml || echo "docker-compose.yml not found"
                         echo "Checking if mosquitto.conf exists:"
                         ls -la docker/mqtt/mosquitto.conf || echo "mosquitto.conf not found"
+                        # Clean up any existing containers from previous runs
                         if docker compose version &> /dev/null; then
+                            docker compose down || true
                             docker compose up -d
                         elif command -v docker-compose &> /dev/null; then
+                            docker-compose down || true
                             docker-compose up -d
                         else
                             echo "ERROR: Neither 'docker compose' nor 'docker-compose' is available"
