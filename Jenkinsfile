@@ -51,21 +51,65 @@ pipeline {
         stage('Build Docker Images') {
             steps {
                 echo 'Building Docker images...'
-                sh 'docker-compose build'
+                script {
+                    // Install docker-compose if not available
+                    sh '''
+                        if ! command -v docker-compose &> /dev/null && ! docker compose version &> /dev/null; then
+                            echo "Installing Docker CLI and docker-compose..."
+                            apt-get update -qq && apt-get install -y -qq docker.io docker-compose-plugin || true
+                        fi
+                    '''
+                    // Try docker compose (newer syntax) first, fallback to docker-compose
+                    sh '''
+                        if docker compose version &> /dev/null; then
+                            docker compose build
+                        elif command -v docker-compose &> /dev/null; then
+                            docker-compose build
+                        else
+                            echo "ERROR: Neither 'docker compose' nor 'docker-compose' is available"
+                            exit 1
+                        fi
+                    '''
+                }
             }
         }
         
         stage('Integration Tests') {
             steps {
                 echo 'Starting services for integration tests...'
-                sh 'docker-compose up -d'
-                sleep(time: 30, unit: 'SECONDS')
-                sh 'docker-compose ps'
+                script {
+                    sh '''
+                        if docker compose version &> /dev/null; then
+                            docker compose up -d
+                        elif command -v docker-compose &> /dev/null; then
+                            docker-compose up -d
+                        else
+                            echo "ERROR: Neither 'docker compose' nor 'docker-compose' is available"
+                            exit 1
+                        fi
+                    '''
+                    sleep(time: 30, unit: 'SECONDS')
+                    sh '''
+                        if docker compose version &> /dev/null; then
+                            docker compose ps
+                        elif command -v docker-compose &> /dev/null; then
+                            docker-compose ps
+                        fi
+                    '''
+                }
             }
             post {
                 always {
                     echo 'Stopping services...'
-                    sh 'docker-compose down'
+                    script {
+                        sh '''
+                            if docker compose version &> /dev/null; then
+                                docker compose down || true
+                            elif command -v docker-compose &> /dev/null; then
+                                docker-compose down || true
+                            fi
+                        '''
+                    }
                 }
             }
         }
