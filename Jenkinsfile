@@ -129,6 +129,7 @@ pipeline {
                             docker ps --filter "publish=8082" --format "{{.ID}}" | xargs -r docker stop || true
                             docker ps --filter "publish=8083" --format "{{.ID}}" | xargs -r docker stop || true
                             docker ps --filter "publish=8084" --format "{{.ID}}" | xargs -r docker stop || true
+                            docker ps --filter "publish=8085" --format "{{.ID}}" | xargs -r docker stop || true
                             sleep 2
                             docker-compose -p loadbalancer-integration-test up -d
                         else
