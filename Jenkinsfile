@@ -182,15 +182,17 @@ pipeline {
             script {
                 // Archive artifacts before cleaning up
                 try {
-                    def jarFiles = sh(script: 'find . -name "*.jar" -path "*/target/*" -type f', returnStdout: true).trim()
+                    def jarFiles = sh(script: 'find . -name "*.jar" -path "*/target/*" -type f 2>/dev/null | head -20', returnStdout: true).trim()
                     if (jarFiles) {
-                        echo "Found JAR files to archive"
-                        archiveArtifacts artifacts: '**/target/*.jar', fingerprint: true, allowEmptyArchive: false
+                        echo "Found JAR files to archive:"
+                        echo jarFiles
+                        archiveArtifacts artifacts: '**/target/*.jar', fingerprint: true, allowEmptyArchive: true
                     } else {
-                        echo "No JAR files found to archive"
+                        echo "No JAR files found to archive (this is OK if artifacts were already archived)"
                     }
                 } catch (Exception e) {
-                    echo "Error archiving artifacts: ${e.message}"
+                    echo "Warning: Error archiving artifacts: ${e.message}"
+                    // Don't fail the build if archiving fails
                 }
             }
         }
