@@ -102,34 +102,18 @@ pipeline {
                         ls -la docker/mqtt/mosquitto.conf || echo "mosquitto.conf not found"
                         # Use a separate project name for integration tests to avoid port conflicts
                         export COMPOSE_PROJECT_NAME=loadbalancer-integration-test
-                        # Clean up any existing containers from previous integration test runs
+                        # Clean up any existing containers from previous integration test runs only
+                        # This will NOT affect the main stack (loadbalancer-main or loadbalancer)
                         if docker compose version &> /dev/null; then
                             docker compose -p loadbalancer-integration-test down || true
-                            # Stop any containers using the ports we need
-                            docker ps --filter "publish=3306" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=1883" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=8080" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=9090" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=8090" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=8081" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=8082" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=8083" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=8084" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=8085" --format "{{.ID}}" | xargs -r docker stop || true
+                            # Only stop containers that belong to the integration test project
+                            # Docker Compose names containers as: {project-name}-{service-name}-{index}
+                            docker ps --filter "name=loadbalancer-integration-test-" --format "{{.ID}}" | xargs -r docker stop || true
                             sleep 2
                             docker compose -p loadbalancer-integration-test up -d
                         elif command -v docker-compose &> /dev/null; then
                             docker-compose -p loadbalancer-integration-test down || true
-                            docker ps --filter "publish=3306" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=1883" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=8080" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=9090" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=8090" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=8081" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=8082" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=8083" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=8084" --format "{{.ID}}" | xargs -r docker stop || true
-                            docker ps --filter "publish=8085" --format "{{.ID}}" | xargs -r docker stop || true
+                            docker ps --filter "name=loadbalancer-integration-test-" --format "{{.ID}}" | xargs -r docker stop || true
                             sleep 2
                             docker-compose -p loadbalancer-integration-test up -d
                         else
