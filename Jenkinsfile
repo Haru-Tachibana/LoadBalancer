@@ -71,7 +71,9 @@ pipeline {
                         fi
                     '''
                     // Try docker compose (newer syntax) first, fallback to docker-compose
+                    // Run from workspace root where docker-compose.yml is located
                     sh '''
+                        cd ${WORKSPACE}
                         if docker compose version &> /dev/null; then
                             docker compose build
                         elif command -v docker-compose &> /dev/null; then
@@ -89,7 +91,9 @@ pipeline {
             steps {
                 echo 'Starting services for integration tests...'
                 script {
+                    // Run docker compose from the workspace root where docker-compose.yml is located
                     sh '''
+                        cd ${WORKSPACE}
                         if docker compose version &> /dev/null; then
                             docker compose up -d
                         elif command -v docker-compose &> /dev/null; then
@@ -101,6 +105,7 @@ pipeline {
                     '''
                     sleep(time: 30, unit: 'SECONDS')
                     sh '''
+                        cd ${WORKSPACE}
                         if docker compose version &> /dev/null; then
                             docker compose ps
                         elif command -v docker-compose &> /dev/null; then
@@ -114,6 +119,7 @@ pipeline {
                     echo 'Stopping services...'
                     script {
                         sh '''
+                            cd ${WORKSPACE}
                             if docker compose version &> /dev/null; then
                                 docker compose down || true
                             elif command -v docker-compose &> /dev/null; then
