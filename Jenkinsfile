@@ -56,7 +56,18 @@ pipeline {
                     sh '''
                         if ! command -v docker-compose &> /dev/null && ! docker compose version &> /dev/null; then
                             echo "Installing Docker CLI and docker-compose..."
-                            apt-get update -qq && apt-get install -y -qq docker.io docker-compose-plugin || true
+                            apt-get update -qq
+                            apt-get install -y -qq curl || true
+                            # Install Docker CLI
+                            if ! command -v docker &> /dev/null; then
+                                curl -fsSL https://get.docker.com -o get-docker.sh
+                                sh get-docker.sh || apt-get install -y -qq docker.io || true
+                            fi
+                            # Install docker-compose standalone
+                            if ! command -v docker-compose &> /dev/null && ! docker compose version &> /dev/null; then
+                                curl -L "https://github.com/docker/compose/releases/latest/download/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
+                                chmod +x /usr/local/bin/docker-compose || true
+                            fi
                         fi
                     '''
                     // Try docker compose (newer syntax) first, fallback to docker-compose
