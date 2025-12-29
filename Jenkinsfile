@@ -94,6 +94,11 @@ pipeline {
                     // Run docker compose from the workspace root where docker-compose.yml is located
                     sh '''
                         cd ${WORKSPACE}
+                        echo "Current directory: $(pwd)"
+                        echo "Checking if docker-compose.yml exists:"
+                        ls -la docker-compose.yml || echo "docker-compose.yml not found"
+                        echo "Checking if mosquitto.conf exists:"
+                        ls -la docker/mqtt/mosquitto.conf || echo "mosquitto.conf not found"
                         if docker compose version &> /dev/null; then
                             docker compose up -d
                         elif command -v docker-compose &> /dev/null; then
