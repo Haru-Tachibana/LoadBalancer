@@ -1,6 +1,6 @@
 # Docker Compose override for integration tests
 # Uses different ports to avoid conflicts with the main stack
-version: '3.8'
+# Note: This file is processed by a script in Jenkinsfile that replaces ports
 
 services:
   mysql:

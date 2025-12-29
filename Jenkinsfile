@@ -104,19 +104,41 @@ pipeline {
                         export COMPOSE_PROJECT_NAME=loadbalancer-integration-test
                         # Clean up any existing containers from previous integration test runs only
                         # This will NOT affect the main stack (loadbalancer-main or loadbalancer)
+                        # Create a temporary compose file with modified ports
                         if docker compose version &> /dev/null; then
-                            docker compose -p loadbalancer-integration-test -f docker-compose.yml -f docker-compose.integration.yml down || true
+                            docker compose -p loadbalancer-integration-test down || true
                             # Only stop containers that belong to the integration test project
                             docker ps --filter "name=loadbalancer-integration-test-" --format "{{.ID}}" | xargs -r docker stop || true
                             sleep 2
-                            # Use integration override file to use different ports
+                            # Create a temporary compose file with different ports for integration tests
+                            # Use sed to replace port mappings in the compose file
+                            sed -e 's/"3306:3306"/"3307:3306"/g' \
+                                -e 's/"1883:1883"/"1884:1883"/g' \
+                                -e 's/"8080:8080"/"8086:8080"/g' \
+                                -e 's/"9090:9090"/"9091:9090"/g' \
+                                -e 's/"8090:8090"/"8091:8090"/g' \
+                                -e 's/"8081:8081"/"8087:8081"/g' \
+                                -e 's/"8082:8082"/"8088:8082"/g' \
+                                -e 's/"8083:8083"/"8089:8083"/g' \
+                                -e 's/"8084:8084"/"8092:8084"/g' \
+                                docker-compose.yml > docker-compose.integration-temp.yml
                             # Exclude Jenkins service (it's already running the build)
-                            docker compose -p loadbalancer-integration-test -f docker-compose.yml -f docker-compose.integration.yml up -d --scale jenkins=0
+                            docker compose -p loadbalancer-integration-test -f docker-compose.integration-temp.yml up -d --scale jenkins=0
                         elif command -v docker-compose &> /dev/null; then
-                            docker-compose -p loadbalancer-integration-test -f docker-compose.yml -f docker-compose.integration.yml down || true
+                            docker-compose -p loadbalancer-integration-test down || true
                             docker ps --filter "name=loadbalancer-integration-test-" --format "{{.ID}}" | xargs -r docker stop || true
                             sleep 2
-                            docker-compose -p loadbalancer-integration-test -f docker-compose.yml -f docker-compose.integration.yml up -d --scale jenkins=0
+                            sed -e 's/"3306:3306"/"3307:3306"/g' \
+                                -e 's/"1883:1883"/"1884:1883"/g' \
+                                -e 's/"8080:8080"/"8086:8080"/g' \
+                                -e 's/"9090:9090"/"9091:9090"/g' \
+                                -e 's/"8090:8090"/"8091:8090"/g' \
+                                -e 's/"8081:8081"/"8087:8081"/g' \
+                                -e 's/"8082:8082"/"8088:8082"/g' \
+                                -e 's/"8083:8083"/"8089:8083"/g' \
+                                -e 's/"8084:8084"/"8092:8084"/g' \
+                                docker-compose.yml > docker-compose.integration-temp.yml
+                            docker-compose -p loadbalancer-integration-test -f docker-compose.integration-temp.yml up -d --scale jenkins=0
                         else
                             echo "ERROR: Neither 'docker compose' nor 'docker-compose' is available"
                             exit 1
@@ -127,9 +149,9 @@ pipeline {
                         cd ${WORKSPACE}
                         export COMPOSE_PROJECT_NAME=loadbalancer-integration-test
                         if docker compose version &> /dev/null; then
-                            docker compose -p loadbalancer-integration-test -f docker-compose.yml -f docker-compose.integration.yml ps
+                            docker compose -p loadbalancer-integration-test -f docker-compose.integration-temp.yml ps || docker compose -p loadbalancer-integration-test ps
                         elif command -v docker-compose &> /dev/null; then
-                            docker-compose -p loadbalancer-integration-test -f docker-compose.yml -f docker-compose.integration.yml ps
+                            docker-compose -p loadbalancer-integration-test -f docker-compose.integration-temp.yml ps || docker-compose -p loadbalancer-integration-test ps
                         fi
                     '''
                 }
