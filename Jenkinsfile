@@ -92,6 +92,7 @@ pipeline {
                 echo 'Starting services for integration tests...'
                 script {
                     // Run docker compose from the workspace root where docker-compose.yml is located
+                    // Use a separate project name to avoid conflicts with main stack
                     sh '''
                         cd ${WORKSPACE}
                         echo "Current directory: $(pwd)"
@@ -99,13 +100,24 @@ pipeline {
                         ls -la docker-compose.yml || echo "docker-compose.yml not found"
                         echo "Checking if mosquitto.conf exists:"
                         ls -la docker/mqtt/mosquitto.conf || echo "mosquitto.conf not found"
-                        # Clean up any existing containers from previous runs
+                        # Use a separate project name for integration tests to avoid port conflicts
+                        export COMPOSE_PROJECT_NAME=loadbalancer-integration-test
+                        # Clean up any existing containers from previous integration test runs
                         if docker compose version &> /dev/null; then
-                            docker compose down || true
-                            docker compose up -d
+                            docker compose -p loadbalancer-integration-test down || true
+                            # Stop any containers using the ports we need
+                            docker ps --filter "publish=3306" --format "{{.ID}}" | xargs -r docker stop || true
+                            docker ps --filter "publish=1883" --format "{{.ID}}" | xargs -r docker stop || true
+                            docker ps --filter "publish=8080" --format "{{.ID}}" | xargs -r docker stop || true
+                            sleep 2
+                            docker compose -p loadbalancer-integration-test up -d
                         elif command -v docker-compose &> /dev/null; then
-                            docker-compose down || true
-                            docker-compose up -d
+                            docker-compose -p loadbalancer-integration-test down || true
+                            docker ps --filter "publish=3306" --format "{{.ID}}" | xargs -r docker stop || true
+                            docker ps --filter "publish=1883" --format "{{.ID}}" | xargs -r docker stop || true
+                            docker ps --filter "publish=8080" --format "{{.ID}}" | xargs -r docker stop || true
+                            sleep 2
+                            docker-compose -p loadbalancer-integration-test up -d
                         else
                             echo "ERROR: Neither 'docker compose' nor 'docker-compose' is available"
                             exit 1
@@ -114,10 +126,11 @@ pipeline {
                     sleep(time: 30, unit: 'SECONDS')
                     sh '''
                         cd ${WORKSPACE}
+                        export COMPOSE_PROJECT_NAME=loadbalancer-integration-test
                         if docker compose version &> /dev/null; then
-                            docker compose ps
+                            docker compose -p loadbalancer-integration-test ps
                         elif command -v docker-compose &> /dev/null; then
-                            docker-compose ps
+                            docker-compose -p loadbalancer-integration-test ps
                         fi
                     '''
                 }
@@ -128,10 +141,11 @@ pipeline {
                     script {
                         sh '''
                             cd ${WORKSPACE}
+                            export COMPOSE_PROJECT_NAME=loadbalancer-integration-test
                             if docker compose version &> /dev/null; then
-                                docker compose down || true
+                                docker compose -p loadbalancer-integration-test down || true
                             elif command -v docker-compose &> /dev/null; then
-                                docker-compose down || true
+                                docker-compose -p loadbalancer-integration-test down || true
                             fi
                         '''
                     }
