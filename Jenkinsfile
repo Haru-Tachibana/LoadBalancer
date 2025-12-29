@@ -164,9 +164,11 @@ pipeline {
                             cd ${WORKSPACE}
                             export COMPOSE_PROJECT_NAME=loadbalancer-integration-test
                             if docker compose version &> /dev/null; then
-                                docker compose -p loadbalancer-integration-test down || true
+                                docker compose -p loadbalancer-integration-test -f docker-compose.integration-temp.yml down || docker compose -p loadbalancer-integration-test down || true
+                                rm -f docker-compose.integration-temp.yml || true
                             elif command -v docker-compose &> /dev/null; then
-                                docker-compose -p loadbalancer-integration-test down || true
+                                docker-compose -p loadbalancer-integration-test -f docker-compose.integration-temp.yml down || docker-compose -p loadbalancer-integration-test down || true
+                                rm -f docker-compose.integration-temp.yml || true
                             fi
                         '''
                     }
