@@ -100,22 +100,23 @@ pipeline {
                         ls -la docker-compose.yml || echo "docker-compose.yml not found"
                         echo "Checking if mosquitto.conf exists:"
                         ls -la docker/mqtt/mosquitto.conf || echo "mosquitto.conf not found"
-                        # Use a separate project name for integration tests to avoid port conflicts
+                        # Use a separate project name and different ports for integration tests
                         export COMPOSE_PROJECT_NAME=loadbalancer-integration-test
                         # Clean up any existing containers from previous integration test runs only
                         # This will NOT affect the main stack (loadbalancer-main or loadbalancer)
                         if docker compose version &> /dev/null; then
-                            docker compose -p loadbalancer-integration-test down || true
+                            docker compose -p loadbalancer-integration-test -f docker-compose.yml -f docker-compose.integration.yml down || true
                             # Only stop containers that belong to the integration test project
-                            # Docker Compose names containers as: {project-name}-{service-name}-{index}
                             docker ps --filter "name=loadbalancer-integration-test-" --format "{{.ID}}" | xargs -r docker stop || true
                             sleep 2
-                            docker compose -p loadbalancer-integration-test up -d
+                            # Use integration override file to use different ports
+                            # Exclude Jenkins service (it's already running the build)
+                            docker compose -p loadbalancer-integration-test -f docker-compose.yml -f docker-compose.integration.yml up -d --scale jenkins=0
                         elif command -v docker-compose &> /dev/null; then
-                            docker-compose -p loadbalancer-integration-test down || true
+                            docker-compose -p loadbalancer-integration-test -f docker-compose.yml -f docker-compose.integration.yml down || true
                             docker ps --filter "name=loadbalancer-integration-test-" --format "{{.ID}}" | xargs -r docker stop || true
                             sleep 2
-                            docker-compose -p loadbalancer-integration-test up -d
+                            docker-compose -p loadbalancer-integration-test -f docker-compose.yml -f docker-compose.integration.yml up -d --scale jenkins=0
                         else
                             echo "ERROR: Neither 'docker compose' nor 'docker-compose' is available"
                             exit 1
@@ -126,9 +127,9 @@ pipeline {
                         cd ${WORKSPACE}
                         export COMPOSE_PROJECT_NAME=loadbalancer-integration-test
                         if docker compose version &> /dev/null; then
-                            docker compose -p loadbalancer-integration-test ps
+                            docker compose -p loadbalancer-integration-test -f docker-compose.yml -f docker-compose.integration.yml ps
                         elif command -v docker-compose &> /dev/null; then
-                            docker-compose -p loadbalancer-integration-test ps
+                            docker-compose -p loadbalancer-integration-test -f docker-compose.yml -f docker-compose.integration.yml ps
                         fi
                     '''
                 }
