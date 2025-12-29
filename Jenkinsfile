@@ -6,6 +6,14 @@ pipeline {
         jdk 'JDK-21'
     }
     
+    // Automatic build triggers
+    triggers {
+        // Poll SCM every 5 minutes to check for new commits
+        pollSCM('H/5 * * * *')
+        // Also supports webhooks - configure in Olympus repository settings
+        // Webhook URL: http://your-jenkins-host:8085/github-webhook/
+    }
+    
     stages {
         stage('Checkout') {
             steps {
