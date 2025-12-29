@@ -178,6 +178,12 @@ pipeline {
     }
     
     post {
+        success {
+            echo 'Pipeline succeeded!'
+        }
+        failure {
+            echo 'Pipeline failed!'
+        }
         always {
             script {
                 // Archive artifacts before cleaning up
@@ -188,21 +194,13 @@ pipeline {
                         echo jarFiles
                         archiveArtifacts artifacts: '**/target/*.jar', fingerprint: true, allowEmptyArchive: true
                     } else {
-                        echo "No JAR files found to archive (this is OK if artifacts were already archived)"
+                        echo "No JAR files found to archive (this is OK)"
                     }
                 } catch (Exception e) {
                     echo "Warning: Error archiving artifacts: ${e.message}"
                     // Don't fail the build if archiving fails
                 }
             }
-        }
-        success {
-            echo 'Pipeline succeeded!'
-        }
-        failure {
-            echo 'Pipeline failed!'
-        }
-        always {
             deleteDir()
         }
     }
