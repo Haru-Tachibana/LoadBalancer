@@ -178,9 +178,24 @@ pipeline {
     }
     
     post {
+        always {
+            script {
+                // Archive artifacts before cleaning up
+                try {
+                    def jarFiles = sh(script: 'find . -name "*.jar" -path "*/target/*" -type f', returnStdout: true).trim()
+                    if (jarFiles) {
+                        echo "Found JAR files to archive"
+                        archiveArtifacts artifacts: '**/target/*.jar', fingerprint: true, allowEmptyArchive: false
+                    } else {
+                        echo "No JAR files found to archive"
+                    }
+                } catch (Exception e) {
+                    echo "Error archiving artifacts: ${e.message}"
+                }
+            }
+        }
         success {
             echo 'Pipeline succeeded!'
-            archiveArtifacts artifacts: '**/target/*.jar', fingerprint: true
         }
         failure {
             echo 'Pipeline failed!'
