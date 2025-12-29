@@ -29,15 +29,12 @@ pipeline {
             post {
                 always {
                     script {
-                        // Only publish test results if reports exist
-                        def testResults = sh(
-                            script: 'find . -name "*.xml" -path "*/target/surefire-reports/*" 2>/dev/null | head -1',
-                            returnStatus: true
-                        )
-                        if (testResults == 0) {
+                        // Try to publish test results, but don't fail if none exist
+                        try {
                             junit '**/target/surefire-reports/*.xml'
-                        } else {
-                            echo 'No test report files found. Tests may not have been executed or no tests exist.'
+                        } catch (Exception e) {
+                            echo "No test report files found or error publishing: ${e.message}"
+                            echo 'This is expected if no tests exist or tests did not generate reports.'
                         }
                     }
                 }
