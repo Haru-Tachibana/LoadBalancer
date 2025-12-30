@@ -92,19 +92,9 @@ if (job == null) {
                 def flowDefinition = CpsScmFlowDefinitionClass.newInstance(gitScm, 'Jenkinsfile')
                 job.setDefinition(flowDefinition)
                 
-                // Configure webhook trigger (GitHub push events)
-                try {
-                    def GitHubPushTriggerClass = Class.forName('com.cloudbees.jenkins.GitHubPushTrigger')
-                    def trigger = GitHubPushTriggerClass.newInstance()
-                    job.addTrigger(trigger)
-                    logger.info("Webhook trigger configured for job '${jobName}'")
-                    logger.info("Webhook URL: http://jenkins:8080/github-webhook/ (internal) or http://localhost:8085/github-webhook/ (external)")
-                } catch (ClassNotFoundException e) {
-                    logger.warning("GitHub plugin not available - webhook trigger not configured. Install GitHub plugin for automatic builds on push.")
-                    logger.warning("You can still trigger builds manually or configure webhook in Olympus repository settings.")
-                }
-                
                 logger.info("Job '${jobName}' configured with Git SCM from Olympus: ${repoUrl}")
+                logger.info("Note: For automatic builds on push, configure webhook in Olympus pointing to your publicly accessible Jenkins URL")
+                logger.info("Webhook URL format: http://your-public-jenkins-url:8085/github-webhook/")
             } catch (Exception e) {
                 logger.severe("ERROR: Could not configure Git SCM automatically: ${e.message}")
                 e.printStackTrace()

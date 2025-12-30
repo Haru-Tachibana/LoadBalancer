@@ -6,9 +6,9 @@ pipeline {
         jdk 'JDK-21'
     }
     
-    // Automatic build triggers via webhook (configure in Olympus repository settings)
-    // Webhook URL: http://your-jenkins-host:8085/github-webhook/
-    // No polling - builds trigger immediately when code is pushed
+    // Build triggers: Configure webhook in Olympus repository settings for automatic builds
+    // Webhook URL must be publicly accessible (not localhost)
+    // Alternative: Manually trigger builds via Jenkins UI or use "Build Now"
     
     stages {
         stage('Checkout') {
