@@ -6,9 +6,12 @@ pipeline {
         jdk 'JDK-21'
     }
     
-    // Build triggers: Configure webhook in Olympus repository settings for automatic builds
-    // Webhook URL must be publicly accessible (not localhost)
-    // Alternative: Manually trigger builds via Jenkins UI or use "Build Now"
+    // Automatic build triggers via SCM polling
+    // Jenkins checks Olympus repository every ~2 minutes for new commits
+    // When new commits are detected, build triggers automatically
+    triggers {
+        pollSCM('H/2 * * * *')  // Poll every ~2 minutes (H = hash to distribute load)
+    }
     
     stages {
         stage('Checkout') {
