@@ -23,6 +23,8 @@ def pluginsToInstall = [
     'docker-java-api',  // Required by docker-plugin
     // Core plugins
     'git',
+    'github',  // GitHub plugin for webhook support
+    'github-branch-source',  // GitHub branch source for webhooks
     'workflow-aggregator',
     'docker-workflow',
     'pipeline-stage-view',
