@@ -1,0 +1,43 @@
+# Docker Compose override for integration tests
+# Uses different ports to avoid conflicts with the main stack
+# Note: This file is processed by a script in Jenkinsfile that replaces ports
+
+services:
+  mysql:
+    ports:
+      - "3307:3306"  # Use 3307 instead of 3306
+
+  mqtt-broker:
+    ports:
+      - "1884:1883"  # Use 1884 instead of 1883
+
+  load-balancer:
+    ports:
+      - "8086:8080"  # Use 8086 instead of 8080
+
+  log-aggregator:
+    ports:
+      - "9091:9090"  # Use 9091 instead of 9090
+
+  aggregator:
+    ports:
+      - "8091:8090"  # Use 8091 instead of 8090
+
+  file-server-1:
+    ports:
+      - "8087:8081"  # Use 8087 instead of 8081
+
+  file-server-2:
+    ports:
+      - "8088:8082"  # Use 8088 instead of 8082
+
+  file-server-3:
+    ports:
+      - "8089:8083"  # Use 8089 instead of 8083
+
+  file-server-4:
+    ports:
+      - "8092:8084"  # Use 8092 instead of 8084
+
+  # Note: Jenkins is excluded via --scale jenkins=0 in the Jenkinsfile
+
