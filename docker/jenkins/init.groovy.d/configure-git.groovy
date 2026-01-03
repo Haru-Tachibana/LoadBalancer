@@ -58,7 +58,7 @@ def repoUrl = "${olympusUrl}/${olympusUser}/${repoName}.git"
 def branch = System.getenv('OLYMPUS_BRANCH') ?: 'main'
 def credentialsId = System.getenv('OLYMPUS_CREDENTIALS_ID') ?: null
 
-logger.info("Configuring Jenkins job to connect to Olympus repository: ${repoUrl}")
+logger.info("Configuring Jenkins job to connect to Git repository: ${repoUrl}")
 
 // Create a pipeline job that pulls from Olympus
 def jobName = 'LoadBalancer-build'
@@ -92,9 +92,9 @@ if (job == null) {
                 def flowDefinition = CpsScmFlowDefinitionClass.newInstance(gitScm, 'Jenkinsfile')
                 job.setDefinition(flowDefinition)
                 
-                logger.info("Job '${jobName}' configured with Git SCM from Olympus: ${repoUrl}")
-                logger.info("Note: For automatic builds on push, configure webhook in Olympus pointing to your publicly accessible Jenkins URL")
-                logger.info("Webhook URL format: http://your-public-jenkins-url:8085/github-webhook/")
+                logger.info("Job '${jobName}' configured with Git SCM from repository: ${repoUrl}")
+                logger.info("Note: For automatic builds on push, configure webhook in Gitea pointing to Jenkins")
+                logger.info("Webhook URL format: http://jenkins:8080/github-webhook/ (internal) or http://localhost:8085/github-webhook/ (external)")
             } catch (Exception e) {
                 logger.severe("ERROR: Could not configure Git SCM automatically: ${e.message}")
                 e.printStackTrace()

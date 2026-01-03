@@ -251,11 +251,13 @@ services:
     environment:
       - JAVA_OPTS=-Djenkins.install.runSetupWizard=false
       - JENKINS_OPTS=--httpPort=8080
-      - OLYMPUS_URL=https://olympus.ntu.ac.uk
-      - OLYMPUS_USER=n1373616
+      - OLYMPUS_URL=http://gitea:3000
+      - OLYMPUS_USER=Yuyang_W
       - OLYMPUS_REPO_NAME=LoadBalancer
       - OLYMPUS_BRANCH=main
-      - OLYMPUS_CREDENTIALS_ID=olympus-credentials
+      - OLYMPUS_CREDENTIALS_ID=gitea-credentials
+    depends_on:
+      - gitea
     networks:
       - cloud-storage-network
     depends_on:
