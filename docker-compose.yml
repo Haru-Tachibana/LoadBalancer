@@ -248,6 +248,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./docker/jenkins/init.groovy.d:/usr/share/jenkins/ref/init.groovy.d
       - ./docker/jenkins/jenkins.yaml:/var/jenkins_home/jenkins.yaml
+      - ./docker/jenkins/plugins.txt:/usr/share/jenkins/ref/plugins.txt
     environment:
       - JAVA_OPTS=-Djenkins.install.runSetupWizard=false
       - JENKINS_OPTS=--httpPort=8080
@@ -258,10 +259,9 @@ services:
       - OLYMPUS_CREDENTIALS_ID=gitea-credentials
     depends_on:
       - gitea
+      - mysql
     networks:
       - cloud-storage-network
-    depends_on:
-      - mysql
 
   # Client App (JavaFX GUI)
   client-app:

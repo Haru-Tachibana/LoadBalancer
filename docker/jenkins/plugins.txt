@@ -1,0 +1,14 @@
+# Core Pipeline plugins (required for Pipeline jobs)
+workflow-aggregator:latest
+# Git plugin (required for Git SCM)
+git:latest
+# Credentials plugin (required for storing Git credentials)
+credentials:latest
+# Maven plugin (required for Maven builds)
+maven-plugin:latest
+# JUnit plugin (required for test reports)
+junit:latest
+# Docker workflow plugin (optional, for Docker integration)
+docker-workflow:latest
+# Timestamper plugin (adds timestamps to console output)
+timestamper:latest
