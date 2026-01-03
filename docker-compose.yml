@@ -223,7 +223,6 @@ services:
   # Gitea Git Server
   gitea:
     image: docker.gitea.com/gitea:latest
-    container_name: gitea
     restart: always
     ports:
       - "3000:3000"
