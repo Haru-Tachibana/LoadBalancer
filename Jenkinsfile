@@ -128,6 +128,8 @@ pipeline {
                                 -e 's/"8082:8082"/"8088:8082"/g' \
                                 -e 's/"8083:8083"/"8089:8083"/g' \
                                 -e 's/"8084:8084"/"8092:8084"/g' \
+                                -e 's/"3000:3000"/"3001:3000"/g' \
+                                -e 's/"2222:22"/"2223:22"/g' \
                                 docker-compose.yml > docker-compose.integration-temp.yml
                             # Exclude Jenkins service (it's already running the build)
                             docker compose -p loadbalancer-integration-test -f docker-compose.integration-temp.yml up -d --scale jenkins=0
