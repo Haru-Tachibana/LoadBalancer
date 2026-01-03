@@ -187,7 +187,6 @@ services:
       - mysql-data:/var/lib/mysql
       - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
       - ./docker/mysql/fix-permissions.sh:/docker-entrypoint-initdb.d/02-fix-permissions.sh
-<<<<<<< HEAD
     command: 
       - --default-authentication-plugin=mysql_native_password
       - --max_connections=500
@@ -206,16 +205,6 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
-=======
-    command: --default-authentication-plugin=mysql_native_password
-    networks:
-      - cloud-storage-network
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
->>>>>>> origin/main
 
   # GitHub Actions Runner (Official GitHub Container)
   # Uncomment and configure if you need GitHub Actions instead of/in addition to Jenkins
@@ -230,6 +219,22 @@ services:
   #     - /var/run/docker.sock:/var/run/docker.sock
   #   networks:
   #     - cloud-storage-network
+
+  # Gitea Git Server
+  gitea:
+    image: docker.gitea.com/gitea:latest
+    container_name: gitea
+    restart: always
+    ports:
+      - "3000:3000"
+      - "2222:22"
+    volumes:
+      - gitea_data:/var/lib/gitea
+      - gitea_config:/etc/gitea
+      - /etc/timezone:/etc/timezone:ro
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - cloud-storage-network
 
   # Jenkins CI/CD
   jenkins:
@@ -282,3 +287,5 @@ volumes:
   jenkins-data:
   client-app-data:
   log-storage:  # Centralized logging storage
+  gitea_data:
+  gitea_config:

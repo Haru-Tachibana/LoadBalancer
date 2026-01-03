@@ -46,3 +46,5 @@ gitea-data/
 *.tmp
 *.bak
 *~
+
+*.md
