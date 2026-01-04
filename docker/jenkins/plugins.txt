@@ -12,3 +12,5 @@ junit:latest
 docker-workflow:latest
 # Timestamper plugin (adds timestamps to console output)
 timestamper:latest
+# Gitea plugin (for webhook support)
+gitea:latest

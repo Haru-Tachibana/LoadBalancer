@@ -6,12 +6,12 @@ pipeline {
         jdk 'JDK-21'
     }
     
-    // Automatic build triggers via SCM polling
-    // Jenkins checks Olympus repository every ~2 minutes for new commits
-    // When new commits are detected, build triggers automatically
-    triggers {
-        pollSCM('H/2 * * * *')  // Poll every ~2 minutes (H = hash to distribute load)
-    }
+    // Automatic build triggers via webhook (instant)
+    // Gitea webhook triggers builds immediately on push
+    // No polling needed - webhook provides instant feedback
+    // triggers {
+    //     pollSCM('H/2 * * * *')  // Disabled - using webhook instead
+    // }
     
     stages {
         stage('Checkout') {
