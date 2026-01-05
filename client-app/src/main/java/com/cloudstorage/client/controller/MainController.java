@@ -1998,33 +1998,71 @@ public class MainController {
             System.out.println("File tracked in openedFiles map");
             
             // Open file with system default application
+            // Use a background thread with timeout to prevent hanging in VM
             if (java.awt.Desktop.isDesktopSupported()) {
-                System.out.println("Desktop is supported, attempting to open file...");
-                try {
-                    java.awt.Desktop.getDesktop().open(finalTempFile);
-                    System.out.println("File opened successfully with Desktop.open()");
-                    updateStatus("Opened: " + fileName);
-                } catch (java.io.IOException e) {
-                    System.err.println("Failed to open file with Desktop.open(): " + e.getMessage());
-                    System.err.println("This usually means:");
-                    System.err.println("  1. No application is associated with this file type");
-                    System.err.println("  2. VM display server is not properly configured");
-                    System.err.println("  3. File permissions issue");
-                    // Still show success message since download worked
-                    updateStatus("Downloaded: " + fileName + " (saved to " + finalTempFile.getAbsolutePath() + ")");
-                    // Show a dialog with file location
-                    DialogUtil.showInformation("File Downloaded", 
-                        "File downloaded successfully but could not be opened automatically.",
-                        "File saved to: " + finalTempFile.getAbsolutePath() + "\n\n" +
-                        "You can open it manually from the file manager.");
-                } catch (Exception e) {
-                    System.err.println("Unexpected error opening file: " + e.getMessage());
-                    e.printStackTrace();
-                    updateStatus("Downloaded: " + fileName + " (saved to " + finalTempFile.getAbsolutePath() + ")");
-                    DialogUtil.showInformation("File Downloaded", 
-                        "File downloaded successfully.",
-                        "File saved to: " + finalTempFile.getAbsolutePath());
-                }
+                System.out.println("Desktop is supported, attempting to open file in background thread...");
+                // Run file opening in a separate thread with timeout to prevent hanging
+                Thread openThread = new Thread(() -> {
+                    try {
+                        System.out.println("Calling Desktop.open()...");
+                        java.awt.Desktop.getDesktop().open(finalTempFile);
+                        System.out.println("File opened successfully with Desktop.open()");
+                        Platform.runLater(() -> {
+                            updateStatus("Opened: " + fileName);
+                        });
+                    } catch (java.io.IOException e) {
+                        System.err.println("Failed to open file with Desktop.open(): " + e.getMessage());
+                        e.printStackTrace();
+                        System.err.println("This usually means:");
+                        System.err.println("  1. No application is associated with this file type");
+                        System.err.println("  2. VM display server is not properly configured");
+                        System.err.println("  3. File permissions issue");
+                        Platform.runLater(() -> {
+                            updateStatus("Downloaded: " + fileName + " (saved to " + finalTempFile.getAbsolutePath() + ")");
+                            DialogUtil.showInformation("File Downloaded", 
+                                "File downloaded successfully but could not be opened automatically.",
+                                "File saved to: " + finalTempFile.getAbsolutePath() + "\n\n" +
+                                "You can open it manually from the file manager.");
+                        });
+                    } catch (Exception e) {
+                        System.err.println("Unexpected error opening file: " + e.getMessage());
+                        e.printStackTrace();
+                        Platform.runLater(() -> {
+                            updateStatus("Downloaded: " + fileName + " (saved to " + finalTempFile.getAbsolutePath() + ")");
+                            DialogUtil.showInformation("File Downloaded", 
+                                "File downloaded successfully.",
+                                "File saved to: " + finalTempFile.getAbsolutePath());
+                        });
+                    }
+                });
+                openThread.setDaemon(true); // Don't prevent JVM shutdown
+                openThread.start();
+                
+                // Set a timeout to detect if Desktop.open() hangs
+                Thread timeoutThread = new Thread(() -> {
+                    try {
+                        Thread.sleep(3000); // 3 second timeout
+                        if (openThread.isAlive()) {
+                            System.err.println("WARNING: Desktop.open() appears to be hanging (thread still alive after 3 seconds)");
+                            System.err.println("This is common in VM environments where Desktop integration doesn't work properly");
+                            Platform.runLater(() -> {
+                                updateStatus("Downloaded: " + fileName + " (saved to " + finalTempFile.getAbsolutePath() + ")");
+                                DialogUtil.showInformation("File Downloaded", 
+                                    "File downloaded successfully.",
+                                    "File opening timed out (common in VM environments).\n\n" +
+                                    "File saved to: " + finalTempFile.getAbsolutePath() + "\n\n" +
+                                    "You can open it manually from the file manager.");
+                            });
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+                timeoutThread.setDaemon(true);
+                timeoutThread.start();
+                
+                // Show immediate success message (don't wait for file to open)
+                updateStatus("Downloaded: " + fileName + " (opening...)");
             } else {
                 System.out.println("Desktop is NOT supported in this environment (likely VM/headless)");
                 updateStatus("Downloaded: " + fileName + " (saved to " + finalTempFile.getAbsolutePath() + ")");
