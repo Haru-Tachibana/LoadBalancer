@@ -128,19 +128,95 @@ public class LoadBalancer {
      * Initialize MQTT client for publishing load balancing metrics.
      */
     private void initializeMqtt() {
+        String brokerUrl = System.getenv().getOrDefault("MQTT_BROKER", MQTT_BROKER);
+        System.out.println("Initializing MQTT client, broker: " + brokerUrl);
+        
+        // Retry connection with exponential backoff
+        int maxRetries = 5;
+        int retryDelay = 2000; // Start with 2 seconds
+        
+        for (int attempt = 1; attempt <= maxRetries; attempt++) {
+            try {
+                mqttClient = new MqttClient(brokerUrl, MQTT_CLIENT_ID + "-" + System.currentTimeMillis(), 
+                    new org.eclipse.paho.client.mqttv3.persist.MemoryPersistence());
+                MqttConnectOptions options = new MqttConnectOptions();
+                options.setAutomaticReconnect(true);
+                options.setCleanSession(true);
+                options.setConnectionTimeout(10);
+                options.setKeepAliveInterval(60);
+                
+                // Set callback for receiving messages
+                mqttClient.setCallback(new org.eclipse.paho.client.mqttv3.MqttCallback() {
+                    @Override
+                    public void connectionLost(Throwable cause) {
+                        System.err.println("MQTT connection lost: " + (cause != null ? cause.getMessage() : "Unknown"));
+                        // Try to reconnect
+                        reconnectMqtt();
+                    }
+                    
+                    @Override
+                    public void messageArrived(String topic, MqttMessage message) throws Exception {
+                        if ("infrastructure/containers/status".equals(topic)) {
+                            handleContainerStatusMessage(new String(message.getPayload()));
+                        }
+                    }
+                    
+                    @Override
+                    public void deliveryComplete(org.eclipse.paho.client.mqttv3.IMqttDeliveryToken token) {
+                        // Not used for subscription
+                    }
+                });
+                
+                mqttClient.connect(options);
+                
+                // Subscribe to container status topic
+                mqttClient.subscribe("infrastructure/containers/status", 1);
+                
+                System.out.println("✓ MQTT client connected to broker: " + brokerUrl);
+                System.out.println("✓ Subscribed to infrastructure/containers/status");
+                return; // Success, exit retry loop
+            } catch (MqttException e) {
+                System.err.println("Failed to initialize MQTT client (attempt " + attempt + "/" + maxRetries + "): " + e.getMessage());
+                if (attempt < maxRetries) {
+                    try {
+                        Thread.sleep(retryDelay * attempt); // Exponential backoff
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                } else {
+                    System.err.println("✗ MQTT client initialization failed after " + maxRetries + " attempts");
+                    System.err.println("  Container auto-scaling will not work. You may need to manually start containers:");
+                    System.err.println("  docker compose -p loadbalancer --profile processing up -d");
+                    mqttClient = null;
+                }
+            }
+        }
+    }
+    
+    /**
+     * Reconnect MQTT client if connection is lost.
+     */
+    private void reconnectMqtt() {
+        if (mqttClient != null && mqttClient.isConnected()) {
+            return; // Already connected
+        }
+        
+        System.out.println("Attempting to reconnect MQTT client...");
         try {
             String brokerUrl = System.getenv().getOrDefault("MQTT_BROKER", MQTT_BROKER);
-            mqttClient = new MqttClient(brokerUrl, MQTT_CLIENT_ID, new org.eclipse.paho.client.mqttv3.persist.MemoryPersistence());
-            MqttConnectOptions options = new MqttConnectOptions();
-            options.setAutomaticReconnect(true);
-            options.setCleanSession(true);
-            options.setConnectionTimeout(10);
+            if (mqttClient == null) {
+                mqttClient = new MqttClient(brokerUrl, MQTT_CLIENT_ID + "-" + System.currentTimeMillis(), 
+                    new org.eclipse.paho.client.mqttv3.persist.MemoryPersistence());
+            }
             
             // Set callback for receiving messages
             mqttClient.setCallback(new org.eclipse.paho.client.mqttv3.MqttCallback() {
                 @Override
                 public void connectionLost(Throwable cause) {
-                    System.err.println("MQTT connection lost: " + cause.getMessage());
+                    System.err.println("MQTT connection lost: " + (cause != null ? cause.getMessage() : "Unknown"));
+                    // Try to reconnect
+                    reconnectMqtt();
                 }
                 
                 @Override
@@ -156,17 +232,17 @@ public class LoadBalancer {
                 }
             });
             
+            MqttConnectOptions options = new MqttConnectOptions();
+            options.setAutomaticReconnect(true);
+            options.setCleanSession(true);
+            options.setConnectionTimeout(10);
+            options.setKeepAliveInterval(60);
+            
             mqttClient.connect(options);
-            
-            // Subscribe to container status topic
             mqttClient.subscribe("infrastructure/containers/status", 1);
-            
-            System.out.println("MQTT client connected to broker: " + brokerUrl);
-            System.out.println("Subscribed to infrastructure/containers/status");
-        } catch (MqttException e) {
-            System.err.println("Failed to initialize MQTT client: " + e.getMessage());
-            // Continue without MQTT - it's not critical for basic operation
-            mqttClient = null;
+            System.out.println("✓ MQTT client reconnected");
+        } catch (Exception e) {
+            System.err.println("MQTT reconnection failed: " + e.getMessage());
         }
     }
     
@@ -284,6 +360,11 @@ public class LoadBalancer {
                 }
                 
                 // Publish MQTT message to trigger container startup
+                if (mqttClient == null || !mqttClient.isConnected()) {
+                    System.err.println("Warning: MQTT client not connected, attempting to reconnect...");
+                    reconnectMqtt();
+                }
+                
                 if (mqttClient != null && mqttClient.isConnected()) {
                     String topic = "infrastructure/scale/request";
                     MqttMessage message = new MqttMessage(body.getBytes());
@@ -299,7 +380,9 @@ public class LoadBalancer {
                         Thread.currentThread().interrupt();
                     }
                 } else {
-                    System.err.println("Warning: MQTT client not connected, cannot trigger scaling");
+                    System.err.println("✗ Warning: MQTT client not connected, cannot trigger scaling");
+                    System.err.println("  Please manually start processing containers:");
+                    System.err.println("  docker compose -p loadbalancer --profile processing up -d");
                 }
                 
                 return "{\"status\":\"success\",\"message\":\"Scaling notification sent\"}";
@@ -896,12 +979,21 @@ public class LoadBalancer {
      * Request container startup via MQTT.
      */
     private void requestContainerStartup() {
+        // Try to reconnect if not connected
+        if (mqttClient == null || !mqttClient.isConnected()) {
+            System.err.println("MQTT client not connected. Attempting to reconnect...");
+            reconnectMqtt();
+        }
+        
+        // Try again after reconnection
+        if (mqttClient == null || !mqttClient.isConnected()) {
+            System.err.println("✗ MQTT client still not connected. Cannot request container startup via MQTT.");
+            System.err.println("  Please manually start processing containers:");
+            System.err.println("  docker compose -p loadbalancer --profile processing up -d");
+            return;
+        }
+        
         try {
-            if (mqttClient == null || !mqttClient.isConnected()) {
-                System.err.println("MQTT client not connected. Cannot request container startup.");
-                return;
-            }
-            
             // Create scaling request message
             String message = "{" +
                 "\"operationType\":\"request\"," +
@@ -913,9 +1005,11 @@ public class LoadBalancer {
             mqttMessage.setQos(1); // At least once delivery
             
             mqttClient.publish("infrastructure/scale/request", mqttMessage);
-            System.out.println("Published container startup request to MQTT");
+            System.out.println("✓ Published container startup request to MQTT");
         } catch (MqttException e) {
             System.err.println("Failed to publish container startup request: " + e.getMessage());
+            System.err.println("  Please manually start processing containers:");
+            System.err.println("  docker compose -p loadbalancer --profile processing up -d");
             e.printStackTrace();
         }
     }
