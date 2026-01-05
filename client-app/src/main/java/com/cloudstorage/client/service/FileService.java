@@ -220,16 +220,36 @@ public class FileService {
             progressCallback.onProgress(0.1); // 10% - requesting reassembly
         }
         
-        byte[] fileData = httpClient.requestReassembly(metadata);
+        byte[] fileData;
+        try {
+            System.out.println("Starting file reassembly request...");
+            fileData = httpClient.requestReassembly(metadata);
+            System.out.println("File reassembly completed, received " + fileData.length + " bytes");
+        } catch (IOException e) {
+            System.err.println("File reassembly failed: " + e.getMessage());
+            e.printStackTrace();
+            throw e; // Re-throw to let caller handle
+        }
         
         if (progressCallback != null) {
-            progressCallback.onProgress(0.9); // 90% - received data
+            progressCallback.onProgress(0.7); // 70% - received data from aggregator
         }
         
         // Save to destination file
+        if (progressCallback != null) {
+            progressCallback.onProgress(0.8); // 80% - saving to file
+        }
+        
+        System.out.println("Saving file to: " + destinationFile.getAbsolutePath());
         try (FileOutputStream fos = new FileOutputStream(destinationFile)) {
             fos.write(fileData);
+            fos.flush(); // Ensure data is written
+        } catch (IOException e) {
+            System.err.println("Failed to save file: " + e.getMessage());
+            e.printStackTrace();
+            throw new IOException("Failed to save downloaded file: " + e.getMessage(), e);
         }
+        System.out.println("File saved successfully");
         
         if (progressCallback != null) {
             progressCallback.onProgress(1.0); // 100% - complete

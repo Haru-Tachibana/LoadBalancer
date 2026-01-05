@@ -113,10 +113,11 @@ public class HttpClientService {
                 .header("Content-Type", "application/json")
                 .build();
         
-        // Use a shorter timeout for reassembly to fail faster if connection hangs
+        // Use reasonable timeouts for reassembly
+        // Note: Large files may take time to download, so we use longer read timeout
         OkHttpClient reassemblyClient = httpClient.newBuilder()
                 .connectTimeout(5, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)  // Reduced from 60 to 30 seconds
+                .readTimeout(120, TimeUnit.SECONDS)  // 2 minutes for large files
                 .writeTimeout(30, TimeUnit.SECONDS)
                 .build();
         
@@ -169,8 +170,21 @@ public class HttpClientService {
                         throw new IOException(errorMsg);
                     }
                     
-                    // Success! Return the reassembled file data
-                    return response.body() != null ? response.body().bytes() : new byte[0];
+                    // Success! Read the reassembled file data
+                    if (response.body() == null) {
+                        System.out.println("Warning: Response body is null");
+                        return new byte[0];
+                    }
+                    
+                    // Get content length for progress tracking
+                    long contentLength = response.body().contentLength();
+                    System.out.println("Reading file data: " + contentLength + " bytes");
+                    
+                    // Read the file data (this may take time for large files)
+                    byte[] fileData = response.body().bytes();
+                    System.out.println("Successfully read " + fileData.length + " bytes from aggregator");
+                    
+                    return fileData;
                 }
             } catch (java.net.ConnectException e) {
                 // Connection refused - aggregator not reachable

@@ -1864,53 +1864,102 @@ public class MainController {
             final java.io.File finalTempFile = tempFile;
             
             // Download in background Task to avoid blocking UI
+            // Use Task's built-in progress mechanism for better VM compatibility
             Task<java.io.File> downloadTask = new Task<java.io.File>() {
                 @Override
                 protected java.io.File call() throws Exception {
-                    fileService.downloadFile(fileId, finalTempFile, progress -> {
-                        Platform.runLater(() -> {
-                            progressBar.setProgress(progress);
-                            updateStatus(String.format("Downloading: %.0f%%", progress * 100));
+                    System.out.println("Download task started for file: " + fileName);
+                    try {
+                        // Use Task's updateProgress and updateMessage methods (thread-safe, VM-friendly)
+                        fileService.downloadFile(fileId, finalTempFile, progress -> {
+                            try {
+                                System.out.println("Progress update: " + (progress * 100) + "%");
+                                // Use Task's built-in progress update (automatically thread-safe)
+                                updateProgress(progress, 1.0);
+                                // Use Task's message property (automatically thread-safe, bound to statusLabel)
+                                updateMessage(String.format("Downloading: %.0f%%", progress * 100));
+                            } catch (Exception ex) {
+                                System.err.println("Error in progress callback: " + ex.getMessage());
+                                ex.printStackTrace();
+                            }
                         });
-                    });
-                    return finalTempFile;
+                        System.out.println("Download task completed successfully");
+                        return finalTempFile;
+                    } catch (Exception ex) {
+                        System.err.println("Download task failed: " + ex.getMessage());
+                        ex.printStackTrace();
+                        throw ex;
+                    }
                 }
             };
             
+            // Bind progress bar to task's progress property (automatic updates)
+            progressBar.progressProperty().bind(downloadTask.progressProperty());
+            
             downloadTask.setOnSucceeded(e -> {
-                Platform.runLater(() -> {
-                    try {
-                        showProgress(false);
-                        // Calculate original checksum
-                        byte[] fileBytes = java.nio.file.Files.readAllBytes(finalTempFile.toPath());
-                        long originalChecksum = com.cloudstorage.common.util.CRC32Util.calculate(fileBytes);
-                        
-                        // Track this opened file
-                        openedFiles.put(fileId, new OpenFileInfo(finalTempFile, originalChecksum));
-                        
-                        // Open file with system default application
-                        if (java.awt.Desktop.isDesktopSupported()) {
-                            java.awt.Desktop.getDesktop().open(finalTempFile);
-                        }
-                        updateStatus("Opened: " + fileName);
-                    } catch (Exception ex) {
-                        updateStatus("Failed to process file: " + ex.getMessage());
-                        DialogUtil.showException("Error", "Failed to process file", ex);
+                System.out.println("Download task onSucceeded callback triggered");
+                // Unbind when done
+                progressBar.progressProperty().unbind();
+                statusLabel.textProperty().unbind();
+                try {
+                    if (Platform.isFxApplicationThread()) {
+                        handleDownloadSuccess(finalTempFile, fileId, fileName);
+                    } else {
+                        Platform.runLater(() -> {
+                            try {
+                                handleDownloadSuccess(finalTempFile, fileId, fileName);
+                            } catch (Exception ex) {
+                                System.err.println("Error in onSucceeded Platform.runLater: " + ex.getMessage());
+                                ex.printStackTrace();
+                                showProgress(false);
+                                updateStatus("Failed to process file: " + ex.getMessage());
+                            }
+                        });
                     }
-                });
+                } catch (Exception ex) {
+                    System.err.println("Error in onSucceeded: " + ex.getMessage());
+                    ex.printStackTrace();
+                    Platform.runLater(() -> {
+                        showProgress(false);
+                        updateStatus("Failed to process file: " + ex.getMessage());
+                    });
+                }
             });
             
             downloadTask.setOnFailed(e -> {
-                Platform.runLater(() -> {
-                    showProgress(false);
-                    Throwable error = downloadTask.getException();
-                    updateStatus("Failed to open file: " + (error != null ? error.getMessage() : "Unknown error"));
-                    if (error instanceof Exception) {
-                        DialogUtil.showException("Open Error", "Failed to open file", (Exception) error);
+                System.err.println("Download task onFailed callback triggered");
+                // Unbind progress bar when failed
+                progressBar.progressProperty().unbind();
+                Throwable error = downloadTask.getException();
+                System.err.println("Download failed: " + (error != null ? error.getMessage() : "Unknown error"));
+                if (error != null) {
+                    error.printStackTrace();
+                }
+                
+                try {
+                    if (Platform.isFxApplicationThread()) {
+                        showProgress(false);
+                        updateStatus("Failed to open file: " + (error != null ? error.getMessage() : "Unknown error"));
+                        if (error instanceof Exception) {
+                            DialogUtil.showException("Open Error", "Failed to open file", (Exception) error);
+                        } else {
+                            DialogUtil.showException("Open Error", "Failed to open file", new Exception(error != null ? error.getMessage() : "Unknown error"));
+                        }
                     } else {
-                        DialogUtil.showException("Open Error", "Failed to open file", new Exception(error != null ? error.getMessage() : "Unknown error"));
+                        Platform.runLater(() -> {
+                            showProgress(false);
+                            updateStatus("Failed to open file: " + (error != null ? error.getMessage() : "Unknown error"));
+                            if (error instanceof Exception) {
+                                DialogUtil.showException("Open Error", "Failed to open file", (Exception) error);
+                            } else {
+                                DialogUtil.showException("Open Error", "Failed to open file", new Exception(error != null ? error.getMessage() : "Unknown error"));
+                            }
+                        });
                     }
-                });
+                } catch (Exception ex) {
+                    System.err.println("Error in onFailed handler: " + ex.getMessage());
+                    ex.printStackTrace();
+                }
             });
             
             // Start the download task
@@ -1920,6 +1969,33 @@ public class MainController {
             showProgress(false);
             updateStatus("Failed to open file: " + e.getMessage());
             DialogUtil.showException("Open Error", "Failed to open file", e);
+        }
+    }
+    
+    /**
+     * Helper method to handle download success - extracted to avoid code duplication
+     * and ensure proper error handling in VM environment.
+     */
+    private void handleDownloadSuccess(java.io.File finalTempFile, String fileId, String fileName) {
+        try {
+            showProgress(false);
+            // Calculate original checksum
+            byte[] fileBytes = java.nio.file.Files.readAllBytes(finalTempFile.toPath());
+            long originalChecksum = com.cloudstorage.common.util.CRC32Util.calculate(fileBytes);
+            
+            // Track this opened file
+            openedFiles.put(fileId, new OpenFileInfo(finalTempFile, originalChecksum));
+            
+            // Open file with system default application
+            if (java.awt.Desktop.isDesktopSupported()) {
+                java.awt.Desktop.getDesktop().open(finalTempFile);
+            }
+            updateStatus("Opened: " + fileName);
+        } catch (Exception ex) {
+            System.err.println("Error in handleDownloadSuccess: " + ex.getMessage());
+            ex.printStackTrace();
+            updateStatus("Failed to process file: " + ex.getMessage());
+            DialogUtil.showException("Error", "Failed to process file", ex);
         }
     }
     
