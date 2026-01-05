@@ -61,8 +61,9 @@ services:
       - cloud-storage-network
     profiles:
       - processing
-    restart: "no"  # DO NOT auto-restart - managed by host-manager
+    restart: "no"  
 
+    
   # File Server 1 (lazy startup - started when file upload occurs)
   file-server-1:
     build:
@@ -107,7 +108,7 @@ services:
       - cloud-storage-network
     profiles:
       - processing
-    restart: "no"  # DO NOT auto-restart - managed by host-manager
+    restart: "no"  
 
   # File Server 3 (lazy startup - started when file upload occurs)
   file-server-3:
@@ -130,7 +131,7 @@ services:
       - cloud-storage-network
     profiles:
       - processing
-    restart: "no"  # DO NOT auto-restart - managed by host-manager
+    restart: "no"  
 
   # File Server 4 (lazy startup - started when file upload occurs)
   file-server-4:
@@ -153,7 +154,7 @@ services:
       - cloud-storage-network
     profiles:
       - processing
-    restart: "no"  # DO NOT auto-restart - managed by host-manager
+    restart: "no"  
 
   # Host Manager (always running - needed to receive MQTT scaling requests)
   host-manager:
@@ -206,21 +207,7 @@ services:
       retries: 3
       start_period: 60s
 
-  # GitHub Actions Runner (Official GitHub Container)
-  # Uncomment and configure if you need GitHub Actions instead of/in addition to Jenkins
-  # github-actions-runner:
-  #   image: myoung34/github-runner:latest
-  #   environment:
-  #     - RUNNER_NAME=loadbalancer-runner
-  #     - RUNNER_TOKEN=${GITHUB_RUNNER_TOKEN}
-  #     - RUNNER_REPOSITORY_URL=https://olympus.ntu.ac.uk/n1373616/LoadBalancer
-  #     - RUNNER_WORKDIR=/tmp/github-runner
-  #   volumes:
-  #     - /var/run/docker.sock:/var/run/docker.sock
-  #   networks:
-  #     - cloud-storage-network
 
-  # Gitea Git Server
   gitea:
     image: docker.gitea.com/gitea:latest
     restart: always
@@ -273,7 +260,6 @@ services:
       - cloud-storage-network
     environment:
       - DISPLAY=${DISPLAY}
-    # Note: For GUI, may need X11 forwarding or run natively
 
 networks:
   cloud-storage-network:
@@ -287,6 +273,6 @@ volumes:
   mysql-data:
   jenkins-data:
   client-app-data:
-  log-storage:  # Centralized logging storage
+  log-storage: 
   gitea_data:
   gitea_config:
