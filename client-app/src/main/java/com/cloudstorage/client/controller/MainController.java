@@ -1844,6 +1844,7 @@ public class MainController {
      */
     private void openFileFresh(FileItem selected, String fileId, String fileName) {
         updateStatus("Opening: " + fileName);
+        showProgress(true);
         
         try {
             java.io.File tempDir = new java.io.File(System.getProperty("java.io.tmpdir"));
@@ -1862,26 +1863,61 @@ public class MainController {
             
             final java.io.File finalTempFile = tempFile;
             
-            // Download file
-            fileService.downloadFile(fileId, tempFile, progress -> {
+            // Download in background Task to avoid blocking UI
+            Task<java.io.File> downloadTask = new Task<java.io.File>() {
+                @Override
+                protected java.io.File call() throws Exception {
+                    fileService.downloadFile(fileId, finalTempFile, progress -> {
+                        Platform.runLater(() -> {
+                            progressBar.setProgress(progress);
+                            updateStatus(String.format("Downloading: %.0f%%", progress * 100));
+                        });
+                    });
+                    return finalTempFile;
+                }
+            };
+            
+            downloadTask.setOnSucceeded(e -> {
                 Platform.runLater(() -> {
-                    progressBar.setProgress(progress);
+                    try {
+                        showProgress(false);
+                        // Calculate original checksum
+                        byte[] fileBytes = java.nio.file.Files.readAllBytes(finalTempFile.toPath());
+                        long originalChecksum = com.cloudstorage.common.util.CRC32Util.calculate(fileBytes);
+                        
+                        // Track this opened file
+                        openedFiles.put(fileId, new OpenFileInfo(finalTempFile, originalChecksum));
+                        
+                        // Open file with system default application
+                        if (java.awt.Desktop.isDesktopSupported()) {
+                            java.awt.Desktop.getDesktop().open(finalTempFile);
+                        }
+                        updateStatus("Opened: " + fileName);
+                    } catch (Exception ex) {
+                        updateStatus("Failed to process file: " + ex.getMessage());
+                        DialogUtil.showException("Error", "Failed to process file", ex);
+                    }
                 });
             });
             
-            // Calculate original checksum
-            byte[] fileBytes = java.nio.file.Files.readAllBytes(tempFile.toPath());
-            long originalChecksum = com.cloudstorage.common.util.CRC32Util.calculate(fileBytes);
+            downloadTask.setOnFailed(e -> {
+                Platform.runLater(() -> {
+                    showProgress(false);
+                    Throwable error = downloadTask.getException();
+                    updateStatus("Failed to open file: " + (error != null ? error.getMessage() : "Unknown error"));
+                    if (error instanceof Exception) {
+                        DialogUtil.showException("Open Error", "Failed to open file", (Exception) error);
+                    } else {
+                        DialogUtil.showException("Open Error", "Failed to open file", new Exception(error != null ? error.getMessage() : "Unknown error"));
+                    }
+                });
+            });
             
-            // Track this opened file
-            openedFiles.put(fileId, new OpenFileInfo(tempFile, originalChecksum));
+            // Start the download task
+            new Thread(downloadTask).start();
             
-            // Open file with system default application
-            if (java.awt.Desktop.isDesktopSupported()) {
-                java.awt.Desktop.getDesktop().open(tempFile);
-            }
-            updateStatus("Opened: " + fileName);
         } catch (Exception e) {
+            showProgress(false);
             updateStatus("Failed to open file: " + e.getMessage());
             DialogUtil.showException("Open Error", "Failed to open file", e);
         }
