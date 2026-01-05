@@ -483,8 +483,33 @@ public class LoadBalancer {
             
             // FIRST: Proactively check if containers are already healthy
             // This fixes the issue where containers are running but MQTT message was missed
-            List<String> healthyServers = healthCheckService.getHealthyServers(serverEndpoints);
-            boolean containersHealthy = !healthyServers.isEmpty();
+            // Check if servers are responding (even if initializing, they're usable)
+            boolean containersHealthy = false;
+            try {
+                // Check if at least one file server is responding
+                for (String server : serverEndpoints) {
+                    try {
+                        java.net.URL url = new java.net.URL(server + "/health");
+                        java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+                        conn.setRequestMethod("GET");
+                        conn.setConnectTimeout(2000);
+                        conn.setReadTimeout(2000);
+                        int responseCode = conn.getResponseCode();
+                        conn.disconnect();
+                        // If server responds (even with "initializing"), it's usable
+                        if (responseCode == 200) {
+                            containersHealthy = true;
+                            break;
+                        }
+                    } catch (Exception e) {
+                        // Continue checking other servers
+                    }
+                }
+            } catch (Exception e) {
+                // Fallback to health check service
+                List<String> healthyServers = healthCheckService.getHealthyServers(serverEndpoints);
+                containersHealthy = !healthyServers.isEmpty();
+            }
             
             // For download operations, also check aggregator health
             if ("download".equals(operationType)) {
@@ -498,14 +523,15 @@ public class LoadBalancer {
                     java.net.URL url = new java.net.URL("http://" + host + ":" + port + "/health");
                     java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
                     conn.setRequestMethod("GET");
-                    conn.setConnectTimeout(1000);
-                    conn.setReadTimeout(1000);
+                    conn.setConnectTimeout(2000);
+                    conn.setReadTimeout(2000);
                     boolean aggregatorHealthy = (conn.getResponseCode() == 200);
                     conn.disconnect();
                     
                     containersHealthy = containersHealthy && aggregatorHealthy;
                 } catch (Exception e) {
                     // Aggregator check failed, assume not ready
+                    System.out.println("Aggregator health check failed: " + e.getMessage());
                     containersHealthy = false;
                 }
             }
@@ -598,11 +624,30 @@ public class LoadBalancer {
                     }
                     
                     // Periodically check health directly (in case MQTT message is missed)
+                    // Directly check if servers are responding (don't rely on cached health status)
                     long now = System.currentTimeMillis();
                     if (now - lastHealthCheck >= healthCheckInterval) {
                         lastHealthCheck = now;
-                        List<String> currentHealthy = healthCheckService.getHealthyServers(serverEndpoints);
-                        boolean fileServersHealthy = !currentHealthy.isEmpty();
+                        // Check if servers are responding (even if initializing, they're usable)
+                        boolean fileServersHealthy = false;
+                        for (String server : serverEndpoints) {
+                            try {
+                                java.net.URL url = new java.net.URL(server + "/health");
+                                java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+                                conn.setRequestMethod("GET");
+                                conn.setConnectTimeout(2000);
+                                conn.setReadTimeout(2000);
+                                int responseCode = conn.getResponseCode();
+                                conn.disconnect();
+                                // If server responds (even with "initializing"), it's usable
+                                if (responseCode == 200) {
+                                    fileServersHealthy = true;
+                                    break;
+                                }
+                            } catch (Exception e) {
+                                // Continue checking other servers
+                            }
+                        }
                         
                         // For download operations, aggregator MUST be healthy
                         // For upload operations, only file servers need to be healthy

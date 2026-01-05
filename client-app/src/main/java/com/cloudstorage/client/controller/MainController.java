@@ -1871,6 +1871,7 @@ public class MainController {
                     System.out.println("Download task started for file: " + fileName);
                     try {
                         // Use Task's updateProgress and updateMessage methods (thread-safe, VM-friendly)
+                        // Also directly update UI as fallback for VM JavaFX issues
                         fileService.downloadFile(fileId, finalTempFile, progress -> {
                             try {
                                 System.out.println("Progress update: " + (progress * 100) + "%");
@@ -1878,6 +1879,17 @@ public class MainController {
                                 updateProgress(progress, 1.0);
                                 // Use Task's message property (automatically thread-safe, bound to statusLabel)
                                 updateMessage(String.format("Downloading: %.0f%%", progress * 100));
+                                
+                                // Also directly update progress bar as fallback for VM JavaFX binding issues
+                                // This ensures UI updates even if property binding doesn't work
+                                Platform.runLater(() -> {
+                                    try {
+                                        progressBar.setProgress(progress);
+                                        updateStatus(String.format("Downloading: %.0f%%", progress * 100));
+                                    } catch (Exception ex) {
+                                        // Ignore - property binding should handle it
+                                    }
+                                });
                             } catch (Exception ex) {
                                 System.err.println("Error in progress callback: " + ex.getMessage());
                                 ex.printStackTrace();
@@ -1898,32 +1910,25 @@ public class MainController {
             
             downloadTask.setOnSucceeded(e -> {
                 System.out.println("Download task onSucceeded callback triggered");
-                // Unbind when done
-                progressBar.progressProperty().unbind();
-                statusLabel.textProperty().unbind();
-                try {
-                    if (Platform.isFxApplicationThread()) {
+                // Always use Platform.runLater to ensure UI updates happen
+                Platform.runLater(() -> {
+                    try {
+                        // Unbind when done and ensure progress is at 100%
+                        progressBar.progressProperty().unbind();
+                        statusLabel.textProperty().unbind();
+                        progressBar.setProgress(1.0); // Ensure it's at 100%
+                        showProgress(false);
                         handleDownloadSuccess(finalTempFile, fileId, fileName);
-                    } else {
-                        Platform.runLater(() -> {
-                            try {
-                                handleDownloadSuccess(finalTempFile, fileId, fileName);
-                            } catch (Exception ex) {
-                                System.err.println("Error in onSucceeded Platform.runLater: " + ex.getMessage());
-                                ex.printStackTrace();
-                                showProgress(false);
-                                updateStatus("Failed to process file: " + ex.getMessage());
-                            }
-                        });
-                    }
-                } catch (Exception ex) {
-                    System.err.println("Error in onSucceeded: " + ex.getMessage());
-                    ex.printStackTrace();
-                    Platform.runLater(() -> {
+                    } catch (Exception ex) {
+                        System.err.println("Error in onSucceeded Platform.runLater: " + ex.getMessage());
+                        ex.printStackTrace();
+                        progressBar.progressProperty().unbind();
+                        statusLabel.textProperty().unbind();
+                        progressBar.setProgress(0);
                         showProgress(false);
                         updateStatus("Failed to process file: " + ex.getMessage());
-                    });
-                }
+                    }
+                });
             });
             
             downloadTask.setOnFailed(e -> {
@@ -1979,18 +1984,56 @@ public class MainController {
     private void handleDownloadSuccess(java.io.File finalTempFile, String fileId, String fileName) {
         try {
             showProgress(false);
+            System.out.println("handleDownloadSuccess called for file: " + fileName);
+            System.out.println("File path: " + finalTempFile.getAbsolutePath());
+            System.out.println("File exists: " + finalTempFile.exists());
+            
             // Calculate original checksum
             byte[] fileBytes = java.nio.file.Files.readAllBytes(finalTempFile.toPath());
             long originalChecksum = com.cloudstorage.common.util.CRC32Util.calculate(fileBytes);
+            System.out.println("File checksum calculated: " + originalChecksum);
             
             // Track this opened file
             openedFiles.put(fileId, new OpenFileInfo(finalTempFile, originalChecksum));
+            System.out.println("File tracked in openedFiles map");
             
             // Open file with system default application
             if (java.awt.Desktop.isDesktopSupported()) {
-                java.awt.Desktop.getDesktop().open(finalTempFile);
+                System.out.println("Desktop is supported, attempting to open file...");
+                try {
+                    java.awt.Desktop.getDesktop().open(finalTempFile);
+                    System.out.println("File opened successfully with Desktop.open()");
+                    updateStatus("Opened: " + fileName);
+                } catch (java.io.IOException e) {
+                    System.err.println("Failed to open file with Desktop.open(): " + e.getMessage());
+                    System.err.println("This usually means:");
+                    System.err.println("  1. No application is associated with this file type");
+                    System.err.println("  2. VM display server is not properly configured");
+                    System.err.println("  3. File permissions issue");
+                    // Still show success message since download worked
+                    updateStatus("Downloaded: " + fileName + " (saved to " + finalTempFile.getAbsolutePath() + ")");
+                    // Show a dialog with file location
+                    DialogUtil.showInformation("File Downloaded", 
+                        "File downloaded successfully but could not be opened automatically.",
+                        "File saved to: " + finalTempFile.getAbsolutePath() + "\n\n" +
+                        "You can open it manually from the file manager.");
+                } catch (Exception e) {
+                    System.err.println("Unexpected error opening file: " + e.getMessage());
+                    e.printStackTrace();
+                    updateStatus("Downloaded: " + fileName + " (saved to " + finalTempFile.getAbsolutePath() + ")");
+                    DialogUtil.showInformation("File Downloaded", 
+                        "File downloaded successfully.",
+                        "File saved to: " + finalTempFile.getAbsolutePath());
+                }
+            } else {
+                System.out.println("Desktop is NOT supported in this environment (likely VM/headless)");
+                updateStatus("Downloaded: " + fileName + " (saved to " + finalTempFile.getAbsolutePath() + ")");
+                DialogUtil.showInformation("File Downloaded", 
+                    "File downloaded successfully.",
+                    "Desktop integration is not available in this environment.\n" +
+                    "File saved to: " + finalTempFile.getAbsolutePath() + "\n\n" +
+                    "You can open it manually from the file manager.");
             }
-            updateStatus("Opened: " + fileName);
         } catch (Exception ex) {
             System.err.println("Error in handleDownloadSuccess: " + ex.getMessage());
             ex.printStackTrace();
