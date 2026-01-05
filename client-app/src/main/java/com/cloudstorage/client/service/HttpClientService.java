@@ -26,6 +26,12 @@ public class HttpClientService {
         this.loadBalancerUrl = System.getenv().getOrDefault("LOAD_BALANCER_URL", DEFAULT_LOAD_BALANCER_URL);
         this.aggregatorUrl = System.getenv().getOrDefault("AGGREGATOR_URL", DEFAULT_AGGREGATOR_URL);
         this.objectMapper = new ObjectMapper();
+        
+        // Log the URLs being used for debugging
+        System.out.println("HttpClientService initialized:");
+        System.out.println("  LOAD_BALANCER_URL: " + this.loadBalancerUrl);
+        System.out.println("  AGGREGATOR_URL: " + this.aggregatorUrl);
+        
         this.httpClient = new OkHttpClient.Builder()
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(60, TimeUnit.SECONDS)
@@ -81,6 +87,20 @@ public class HttpClientService {
      * @throws IOException If reassembly fails
      */
     public byte[] requestReassembly(FileMetadata metadata) throws IOException {
+        String reassembleUrl = aggregatorUrl + "/api/reassemble";
+        System.out.println("Requesting file reassembly from: " + reassembleUrl);
+        System.out.println("File: " + metadata.getFilename() + " (" + metadata.getChunkCount() + " chunks)");
+        
+        // Test connectivity first with a shorter timeout
+        if (!testAggregatorConnectivity()) {
+            throw new IOException("Cannot connect to aggregator at " + aggregatorUrl + 
+                ". Please verify:\n" +
+                "1. Containers are running: docker compose -p loadbalancer ps\n" +
+                "2. AGGREGATOR_URL is correct (currently: " + aggregatorUrl + ")\n" +
+                "3. If running in VM, ensure host.docker.internal resolves to your Mac's IP\n" +
+                "   Try: ping host.docker.internal or use your Mac's IP address instead");
+        }
+        
         String json = objectMapper.writeValueAsString(metadata);
         okhttp3.RequestBody body = okhttp3.RequestBody.create(
             json,
@@ -88,9 +108,16 @@ public class HttpClientService {
         );
         
         okhttp3.Request request = new okhttp3.Request.Builder()
-                .url(aggregatorUrl + "/api/reassemble")
+                .url(reassembleUrl)
                 .post(body)
                 .header("Content-Type", "application/json")
+                .build();
+        
+        // Use a shorter timeout for reassembly to fail faster if connection hangs
+        OkHttpClient reassemblyClient = httpClient.newBuilder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)  // Reduced from 60 to 30 seconds
+                .writeTimeout(30, TimeUnit.SECONDS)
                 .build();
         
         // Retry logic for connection issues (e.g., "new connection" errors)
@@ -99,7 +126,8 @@ public class HttpClientService {
         
         for (int attempt = 0; attempt < maxRetries; attempt++) {
             try {
-                try (okhttp3.Response response = httpClient.newCall(request).execute()) {
+                System.out.println("Reassembly attempt " + (attempt + 1) + "/" + maxRetries);
+                try (okhttp3.Response response = reassemblyClient.newCall(request).execute()) {
                     if (!response.isSuccessful()) {
                         String errorBody = "";
                         if (response.body() != null) {
@@ -144,8 +172,16 @@ public class HttpClientService {
                     // Success! Return the reassembled file data
                     return response.body() != null ? response.body().bytes() : new byte[0];
                 }
-            } catch (java.net.ConnectException | java.net.SocketTimeoutException e) {
-                // Connection errors - retry if we have attempts left
+            } catch (java.net.ConnectException e) {
+                // Connection refused - aggregator not reachable
+                String errorMsg = "Cannot connect to aggregator at " + aggregatorUrl + 
+                    "\nError: " + e.getMessage() +
+                    "\n\nTroubleshooting:\n" +
+                    "1. Verify containers are running: docker compose -p loadbalancer ps\n" +
+                    "2. Check if aggregator is healthy: curl " + aggregatorUrl + "/health\n" +
+                    "3. If running in VM, 'host.docker.internal' may not work. Try:\n" +
+                    "   - Find your Mac's IP: ifconfig | grep 'inet ' (on Mac)\n" +
+                    "   - Use that IP instead: AGGREGATOR_URL=http://<MAC_IP>:8090";
                 if (attempt < maxRetries - 1) {
                     System.out.println("Connection error: " + e.getMessage() + ", retrying... (attempt " + (attempt + 1) + "/" + maxRetries + ")");
                     try {
@@ -156,12 +192,43 @@ public class HttpClientService {
                     }
                     continue;
                 } else {
-                    throw new IOException("Failed to connect to aggregator after " + maxRetries + " attempts: " + e.getMessage(), e);
+                    throw new IOException(errorMsg, e);
+                }
+            } catch (java.net.SocketTimeoutException e) {
+                // Timeout - connection hangs
+                String errorMsg = "Connection timeout to aggregator at " + aggregatorUrl + 
+                    "\nThe connection is hanging, which suggests a network connectivity issue.\n" +
+                    "\nTroubleshooting:\n" +
+                    "1. Verify containers are running: docker compose -p loadbalancer ps\n" +
+                    "2. Test connectivity from VM: curl -v --connect-timeout 5 " + aggregatorUrl + "/health\n" +
+                    "3. If 'host.docker.internal' doesn't work from VM, use your Mac's IP address:\n" +
+                    "   - Find Mac IP: ifconfig | grep 'inet ' (on Mac terminal)\n" +
+                    "   - Set: export AGGREGATOR_URL=http://<MAC_IP>:8090\n" +
+                    "   - Set: export LOAD_BALANCER_URL=http://<MAC_IP>:8080";
+                if (attempt < maxRetries - 1) {
+                    System.out.println("Timeout error: " + e.getMessage() + ", retrying... (attempt " + (attempt + 1) + "/" + maxRetries + ")");
+                    try {
+                        Thread.sleep(retryDelay * (attempt + 1)); // Exponential backoff
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Interrupted during retry", ie);
+                    }
+                    continue;
+                } else {
+                    throw new IOException(errorMsg, e);
                 }
             } catch (IOException e) {
                 // Re-throw IOExceptions on last attempt
                 if (attempt == maxRetries - 1) {
-                    throw e;
+                    // Enhance error message on final failure
+                    String errorMsg = e.getMessage();
+                    if (errorMsg != null && (errorMsg.contains("Connection") || errorMsg.contains("timeout"))) {
+                        errorMsg += "\n\nNetwork connectivity issue detected. Please check:\n" +
+                            "1. AGGREGATOR_URL=" + aggregatorUrl + " is correct\n" +
+                            "2. Containers are running and healthy\n" +
+                            "3. If using host.docker.internal from VM, it may not work - use Mac's IP instead";
+                    }
+                    throw new IOException(errorMsg, e);
                 }
                 // Retry on other IOExceptions if it's a connection-related error
                 String errorMsg = e.getMessage();
@@ -183,6 +250,39 @@ public class HttpClientService {
         }
         
         throw new IOException("Failed to reassemble file after " + maxRetries + " attempts");
+    }
+    
+    /**
+     * Test connectivity to aggregator with a quick health check.
+     * 
+     * @return true if aggregator is reachable
+     */
+    private boolean testAggregatorConnectivity() {
+        try {
+            okhttp3.Request healthRequest = new okhttp3.Request.Builder()
+                    .url(aggregatorUrl + "/health")
+                    .get()
+                    .build();
+            
+            // Use very short timeout for connectivity test
+            OkHttpClient testClient = httpClient.newBuilder()
+                    .connectTimeout(3, TimeUnit.SECONDS)
+                    .readTimeout(3, TimeUnit.SECONDS)
+                    .build();
+            
+            try (okhttp3.Response response = testClient.newCall(healthRequest).execute()) {
+                boolean reachable = response.isSuccessful();
+                if (!reachable) {
+                    System.err.println("Aggregator health check failed: " + response.code() + " " + response.message());
+                } else {
+                    System.out.println("Aggregator connectivity test passed");
+                }
+                return reachable;
+            }
+        } catch (Exception e) {
+            System.err.println("Aggregator connectivity test failed: " + e.getMessage());
+            return false;
+        }
     }
     
     /**
