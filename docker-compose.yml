@@ -7,7 +7,7 @@ services:
     ports:
       - "1883:1883"
     volumes:
-      - /home/ntu-user/LoadBalancer-main/docker/mqtt:/mosquitto/config:ro
+      - ./docker/mqtt:/mosquitto/config:ro
     networks:
       - cloud-storage-network
 
@@ -168,7 +168,7 @@ services:
       - COMPOSE_PROJECT_DIR=/workspace
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - /home/ntu-user/LoadBalancer-main:/workspace:ro  # Mount project directory so docker compose can find docker-compose.yml
+      - .:/workspace:ro  # Mount project directory so docker compose can find docker-compose.yml
     networks:
       - cloud-storage-network
     restart: unless-stopped
@@ -185,8 +185,8 @@ services:
       - MYSQL_PASSWORD=cloudpass
     volumes:
       - mysql-data:/var/lib/mysql
-      - /home/ntu-user/LoadBalancer-main/docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
-      - /home/ntu-user/LoadBalancer-main/docker/mysql/fix-permissions.sh:/docker-entrypoint-initdb.d/02-fix-permissions.sh
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./docker/mysql/fix-permissions.sh:/docker-entrypoint-initdb.d/02-fix-permissions.sh
     command: 
       - --default-authentication-plugin=mysql_native_password
       - --max_connections=500
@@ -245,9 +245,9 @@ services:
     volumes:
       - jenkins-data:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
-      - /home/ntu-user/LoadBalancer-main/docker/jenkins/init.groovy.d:/usr/share/jenkins/ref/init.groovy.d
-      - /home/ntu-user/LoadBalancer-main/docker/jenkins/jenkins.yaml:/var/jenkins_home/jenkins.yaml
-      - /home/ntu-user/LoadBalancer-main/docker/jenkins/plugins.txt:/usr/share/jenkins/ref/plugins.txt
+      - ./docker/jenkins/init.groovy.d:/usr/share/jenkins/ref/init.groovy.d
+      - ./docker/jenkins/jenkins.yaml:/var/jenkins_home/jenkins.yaml
+      - ./docker/jenkins/plugins.txt:/usr/share/jenkins/ref/plugins.txt
     environment:
       - JAVA_OPTS=-Djenkins.install.runSetupWizard=false
       - JENKINS_OPTS=--httpPort=8080
