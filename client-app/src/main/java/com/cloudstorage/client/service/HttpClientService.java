@@ -38,6 +38,7 @@ public class HttpClientService {
                 .writeTimeout(60, TimeUnit.SECONDS)
                 .connectionPool(new okhttp3.ConnectionPool(10, 5, TimeUnit.MINUTES)) // Reuse connections
                 .retryOnConnectionFailure(true) // Retry on connection failures
+                .protocols(java.util.Arrays.asList(okhttp3.Protocol.HTTP_1_1)) // Force HTTP/1.1 for VM compatibility
                 .build();
     }
     
@@ -272,46 +273,99 @@ public class HttpClientService {
      * @return true if aggregator is reachable
      */
     private boolean testAggregatorConnectivity() {
-        try {
-            System.out.println("Testing connectivity to aggregator: " + aggregatorUrl + "/health");
-            okhttp3.Request healthRequest = new okhttp3.Request.Builder()
-                    .url(aggregatorUrl + "/health")
-                    .get()
-                    .build();
-            
-            // Use reasonable timeout for connectivity test (5 seconds to account for network latency)
-            OkHttpClient testClient = httpClient.newBuilder()
-                    .connectTimeout(5, TimeUnit.SECONDS)
-                    .readTimeout(5, TimeUnit.SECONDS)
-                    .build();
-            
-            try (okhttp3.Response response = testClient.newCall(healthRequest).execute()) {
-                boolean reachable = response.isSuccessful();
-                if (!reachable) {
-                    System.err.println("Aggregator health check failed: " + response.code() + " " + response.message());
-                } else {
-                    System.out.println("✓ Aggregator connectivity test passed");
+        // Try multiple times with retry logic for VM network issues
+        int maxAttempts = 3;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                String healthUrl = aggregatorUrl + "/health";
+                System.out.println("Testing connectivity to aggregator (attempt " + attempt + "/" + maxAttempts + "): " + healthUrl);
+                
+                // Validate URL format
+                if (!healthUrl.startsWith("http://") && !healthUrl.startsWith("https://")) {
+                    System.err.println("✗ Invalid URL format: " + healthUrl);
+                    return false;
                 }
-                return reachable;
+                
+                okhttp3.Request healthRequest = new okhttp3.Request.Builder()
+                        .url(healthUrl)
+                        .get()
+                        .header("User-Agent", "CloudStorage-Client/1.0")
+                        .build();
+                
+                // Use reasonable timeout for connectivity test (10 seconds for VM network latency)
+                OkHttpClient testClient = httpClient.newBuilder()
+                        .connectTimeout(10, TimeUnit.SECONDS)
+                        .readTimeout(10, TimeUnit.SECONDS)
+                        .protocols(java.util.Arrays.asList(okhttp3.Protocol.HTTP_1_1)) // Force HTTP/1.1
+                        .build();
+                
+                try (okhttp3.Response response = testClient.newCall(healthRequest).execute()) {
+                    boolean reachable = response.isSuccessful();
+                    if (!reachable) {
+                        System.err.println("Aggregator health check failed: " + response.code() + " " + response.message());
+                        if (attempt < maxAttempts) {
+                            System.out.println("Retrying...");
+                            Thread.sleep(1000 * attempt); // Exponential backoff
+                            continue;
+                        }
+                    } else {
+                        System.out.println("✓ Aggregator connectivity test passed");
+                        return true;
+                    }
+                }
+            } catch (java.net.ConnectException e) {
+                System.err.println("✗ Cannot connect to aggregator (attempt " + attempt + "/" + maxAttempts + "): " + e.getMessage());
+                if (attempt < maxAttempts) {
+                    System.out.println("  Retrying in " + attempt + " second(s)...");
+                    try {
+                        Thread.sleep(1000 * attempt);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return false;
+                    }
+                    continue;
+                } else {
+                    System.err.println("  This usually means:");
+                    System.err.println("  1. Aggregator container is not running");
+                    System.err.println("  2. Firewall is blocking port 8090");
+                    System.err.println("  3. Network routing issue from VM to Mac");
+                    System.err.println("  4. Java/OkHttp network stack issue in VM");
+                    return false;
+                }
+            } catch (java.net.SocketTimeoutException e) {
+                System.err.println("✗ Connection timeout to aggregator (attempt " + attempt + "/" + maxAttempts + "): " + e.getMessage());
+                if (attempt < maxAttempts) {
+                    System.out.println("  Retrying...");
+                    try {
+                        Thread.sleep(1000 * attempt);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return false;
+                    }
+                    continue;
+                } else {
+                    System.err.println("  The aggregator may be slow to respond or network latency is high");
+                    return false;
+                }
+            } catch (Exception e) {
+                System.err.println("✗ Aggregator connectivity test failed (attempt " + attempt + "/" + maxAttempts + "): " + e.getClass().getSimpleName() + " - " + e.getMessage());
+                if (e.getCause() != null) {
+                    System.err.println("  Cause: " + e.getCause().getMessage());
+                }
+                if (attempt < maxAttempts) {
+                    System.out.println("  Retrying...");
+                    try {
+                        Thread.sleep(1000 * attempt);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return false;
+                    }
+                    continue;
+                }
+                return false;
             }
-        } catch (java.net.ConnectException e) {
-            System.err.println("✗ Cannot connect to aggregator: " + e.getMessage());
-            System.err.println("  This usually means:");
-            System.err.println("  1. Aggregator container is not running");
-            System.err.println("  2. Firewall is blocking port 8090");
-            System.err.println("  3. Network routing issue from VM to Mac");
-            return false;
-        } catch (java.net.SocketTimeoutException e) {
-            System.err.println("✗ Connection timeout to aggregator: " + e.getMessage());
-            System.err.println("  The aggregator may be slow to respond or network latency is high");
-            return false;
-        } catch (Exception e) {
-            System.err.println("✗ Aggregator connectivity test failed: " + e.getClass().getSimpleName() + " - " + e.getMessage());
-            if (e.getCause() != null) {
-                System.err.println("  Cause: " + e.getCause().getMessage());
-            }
-            return false;
         }
+        return false;
     }
     
     /**
