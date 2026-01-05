@@ -259,15 +259,16 @@ public class HttpClientService {
      */
     private boolean testAggregatorConnectivity() {
         try {
+            System.out.println("Testing connectivity to aggregator: " + aggregatorUrl + "/health");
             okhttp3.Request healthRequest = new okhttp3.Request.Builder()
                     .url(aggregatorUrl + "/health")
                     .get()
                     .build();
             
-            // Use very short timeout for connectivity test
+            // Use reasonable timeout for connectivity test (5 seconds to account for network latency)
             OkHttpClient testClient = httpClient.newBuilder()
-                    .connectTimeout(3, TimeUnit.SECONDS)
-                    .readTimeout(3, TimeUnit.SECONDS)
+                    .connectTimeout(5, TimeUnit.SECONDS)
+                    .readTimeout(5, TimeUnit.SECONDS)
                     .build();
             
             try (okhttp3.Response response = testClient.newCall(healthRequest).execute()) {
@@ -275,12 +276,26 @@ public class HttpClientService {
                 if (!reachable) {
                     System.err.println("Aggregator health check failed: " + response.code() + " " + response.message());
                 } else {
-                    System.out.println("Aggregator connectivity test passed");
+                    System.out.println("✓ Aggregator connectivity test passed");
                 }
                 return reachable;
             }
+        } catch (java.net.ConnectException e) {
+            System.err.println("✗ Cannot connect to aggregator: " + e.getMessage());
+            System.err.println("  This usually means:");
+            System.err.println("  1. Aggregator container is not running");
+            System.err.println("  2. Firewall is blocking port 8090");
+            System.err.println("  3. Network routing issue from VM to Mac");
+            return false;
+        } catch (java.net.SocketTimeoutException e) {
+            System.err.println("✗ Connection timeout to aggregator: " + e.getMessage());
+            System.err.println("  The aggregator may be slow to respond or network latency is high");
+            return false;
         } catch (Exception e) {
-            System.err.println("Aggregator connectivity test failed: " + e.getMessage());
+            System.err.println("✗ Aggregator connectivity test failed: " + e.getClass().getSimpleName() + " - " + e.getMessage());
+            if (e.getCause() != null) {
+                System.err.println("  Cause: " + e.getCause().getMessage());
+            }
             return false;
         }
     }
